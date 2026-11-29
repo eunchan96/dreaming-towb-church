@@ -82,6 +82,7 @@ export default function BulletinWorkspace() {
   const wordInput = useRef<HTMLInputElement>(null);
   const [wordPhotos, setWordPhotos] = useState<WordPhoto[] | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoScope, setPhotoScope] = useState<'cover' | 'all'>('cover');
   const [photoError, setPhotoError] = useState('');
   const photoFiles = useRef(new Map<string, File>());
   const printEdited = useRef(false);
@@ -186,7 +187,11 @@ export default function BulletinWorkspace() {
     const rels = (await zip.file('word/_rels/document.xml.rels')?.async('string')) ?? '';
     const bytes = new Map<string, Uint8Array>();
     for (const path of Object.keys(zip.files)) if (/^word\/media\//.test(path) && !zip.files[path].dir) bytes.set(path, await zip.file(path)!.async('uint8array'));
-    const found = findDocxImages(xml, rels, path => bytes.get(path)?.length);
+    const all = findDocxImages(xml, rels, path => bytes.get(path)?.length);
+    // 1면(표지)에 놓인 사진만 보여 준다. 표지를 알아보지 못하면 모든 후보를 보여 준다.
+    const cover = all.filter(image => image.onCover);
+    setPhotoScope(cover.length ? 'cover' : 'all');
+    const found = cover.length ? cover : all;
     photoFiles.current.clear();
     return found.flatMap(image => {
       const data = bytes.get(image.path); if (!data) return [];
@@ -206,7 +211,8 @@ export default function BulletinWorkspace() {
     for (const [index, path] of paths.entries()) {
       const file = photoFiles.current.get(path); if (!file) continue;
       try {
-        const title = `${draft.issueNumber}호 주보 사진${paths.length > 1 ? ` ${index + 1}` : ''}`;
+        // 주보 날짜로 '261129 주보'(여러 장이면 '261129 주보 2')
+        const title = `${draft.serviceDate.slice(2).replace(/-/g, '')} 주보${paths.length > 1 ? ` ${index + 1}` : ''}`;
         const image = await uploadImage(client, file, { title });
         added.push({ id: crypto.randomUUID(), title: image.title, body: '', kind: 'image', content: { assetId: image.id, alt: image.alt }, webVisible: true, reviewOnCopy: false, needsReview: false });
       } catch (error) { failed.push(`${file.name}: ${(error as Error).message}`); }
@@ -466,7 +472,7 @@ export default function BulletinWorkspace() {
         </div>:null}
       </>:<section className={view_.empty}><p>주보를 선택하거나 새로 작성해 주세요.</p></section>):null}
     </>}
-  </main></AdminShell>{confirmDialog}{wordPhotos?<WordPhotos photos={wordPhotos} busy={photoBusy} error={photoError} onCancel={closeWordPhotos} onConfirm={paths=>void addWordPhotos(paths)}/>:null}{scheduleOpen?<ScheduleDialog defaultDate={scheduleOpen} onCancel={()=>setScheduleOpen(null)} onSubmit={iso=>{setScheduleOpen(null);void changePublication(true,iso);}}/>:null}</>;
+  </main></AdminShell>{confirmDialog}{wordPhotos?<WordPhotos photos={wordPhotos} scope={photoScope} busy={photoBusy} error={photoError} onCancel={closeWordPhotos} onConfirm={paths=>void addWordPhotos(paths)}/>:null}{scheduleOpen?<ScheduleDialog defaultDate={scheduleOpen} onCancel={()=>setScheduleOpen(null)} onSubmit={iso=>{setScheduleOpen(null);void changePublication(true,iso);}}/>:null}</>;
 }
 
 /** The offering line is a fixed phrase without a trailing period. */

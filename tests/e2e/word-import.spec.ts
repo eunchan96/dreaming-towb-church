@@ -72,7 +72,7 @@ test("Word 속 사진은 후보로 보여 주고, 고른 것만 표지 이미지
   await chooser.getByRole("button", { name: "표지에 추가 (1장)" }).click();
   await expect(chooser).toBeHidden();
   await expect(page.getByText(/사진 1장을 표지 이미지로 추가했습니다/)).toBeVisible();
-  await expect(page.getByRole("listitem", { name: /표지 이미지 .*주보 사진/ })).toBeVisible();
+  await expect(page.getByRole("listitem", { name: /표지 이미지 \d{6} 주보/ })).toBeVisible();
 
   // 건너뛰기: 아무것도 올리지 않고 창만 닫는다
   await acceptConfirm(page);
