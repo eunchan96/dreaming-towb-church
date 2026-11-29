@@ -1,6 +1,6 @@
 // 옛 방식: 글상자로 쌓은 문서를 흉내 낸 가짜 문서(이름·내용은 모두 지어낸 것).
 // 같은 글상자가 mc:Fallback에 한 번 더 들어 있다(Word 호환용).
-import { doc, esc } from './word-import-fixture.mjs';
+import { doc, esc, p } from './word-import-fixture.mjs';
 
 const line = text => `<w:p><w:r><w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>`;
 export const box = (...lines) => {
@@ -9,6 +9,7 @@ export const box = (...lines) => {
 };
 
 export const oldSample = doc(
+  p('하나님 앞에서'), p('                    추수감사주일'),
   box('   2026. 11. 15(주일)', ' 46호'),
   box('1. <환영> 주님의 이름으로 사랑하고 축복합니다.   ', '2. <중보> 11월 기도제목을 넣어 주세요. ', '(가나다, 라마바)', '   11/19(목) 시험 중보기도 부탁드립니다.',
     '3. <광고> 오늘 예배 후 김장 ', '   11/21(토) 결혼식 오후 1시',

@@ -13,6 +13,8 @@ test('옛 방식: 표지 상자에서 날짜·호수를 읽고 중복(mc:Fallbac
   assert.equal(r.serviceDate, '2026-11-15');
   assert.equal(r.issueNumber, 46);
   assert.equal(r.fills.filter(f => f.title === '좋은 소식 · 환영').length, 1);
+  // 표지 제목은 글상자 밖 본문 두 줄이다(그림이 아니다)
+  assert.equal(fillOf(r, '표지').body, '하나님 앞에서\n추수감사주일');
 });
 
 test('옛 방식: 좋은 소식은 "1. <이름> 내용"과 이어지는 줄로 나눈다', () => {

@@ -431,6 +431,15 @@ export function importBulletinXml(xml: string): ImportResult {
   // 표로 읽지 못한 칸은 글상자(옛 방식)에서 찾는다. 표에서 읽은 칸은 그대로 둔다.
   const boxFills: ImportFill[] = [];
   readBoxes(textBoxLines(xml), result, boxFills, unmatched);
+  // 옛 방식 표지 제목은 글상자 밖 본문 두 줄("하나님 앞에서" / 절기 이름)이다.
+  if (!fills.some(f => f.title === '표지')) {
+    const at = allParas.findIndex(p => /^하나님\s*앞에서/.test(p));
+    if (at >= 0) {
+      const next = allParas[at + 1];
+      const title = [allParas[at], next && next.length <= 20 && !/\d{4}\s*\./.test(next) ? next : ''].filter(Boolean);
+      fills.push({title: '표지', kind: 'text', body: title.join('\n'), confidence: 'check', note: '표지 제목'});
+    }
+  }
   const have = new Set(fills.map(f => compact(f.title)));
   const haveNews = fills.some(f => /^좋은소식·/.test(compact(f.title)));
   for (const fill of boxFills) {
