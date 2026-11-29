@@ -1,0 +1,25 @@
+/* Word 사진 고르기 창 (word-photos.tsx) — 확인 창과 같은 모양 */
+.dialog { position: fixed; inset: 0; margin: auto; width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); height: fit-content; padding: 0; border: 1px solid #e3d9c7; border-radius: 14px; background: #fffdf8; color: #342b25; box-shadow: 0 24px 70px #342b2538; font-family: inherit; overflow: auto; }
+.dialog::backdrop { background: #2f27209e; }
+.body { padding: 26px 26px 20px; }
+.title { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.45; letter-spacing: -.01em; color: #2f2720; }
+.lead { margin: 10px 0 0; font-size: 14px; line-height: 1.7; color: #6b5d4b; }
+.grid { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; }
+.card { position: relative; display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 8px; border: 1px solid #ddd5c6; border-radius: 10px; background: #fff; cursor: pointer; transition: border-color .12s, background .12s; }
+.card:hover { background: #faf6ee; }
+.card[data-on] { border-color: #2f2720; box-shadow: 0 0 0 1px #2f2720; background: #faf6ee; }
+.card input { position: absolute; top: 12px; left: 12px; width: 20px; height: 20px; accent-color: #2f2720; cursor: pointer; }
+.card img { display: block; width: 100%; height: 132px; object-fit: contain; border-radius: 6px; background: #f1ece1; }
+.card:has(input:focus-visible) { outline: 2px solid #8d6d2f; outline-offset: 2px; }
+.meta { display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.45; color: #4a3f33; word-break: break-all; }
+.meta small { font-size: 12px; color: #8a7b66; }
+.error { min-height: 20px; margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: #b3382c; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.actions button { min-width: 84px; height: 40px; padding: 0 18px; border-radius: 9px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; transition: background .12s, border-color .12s; }
+.actions button:disabled { opacity: .5; cursor: default; }
+.cancel { border: 1px solid #ddd5c6; background: #fffdf8; color: #4a3f33; }
+.cancel:hover:not(:disabled) { background: #f3eee4; }
+.confirm { border: 1px solid #2f2720; background: #2f2720; color: #fff; }
+.confirm:hover:not(:disabled) { background: #46392e; }
+.actions button:focus-visible { outline: 2px solid #8d6d2f; outline-offset: 2px; }
+@media (max-width: 480px) { .body { padding: 22px 20px 16px; } .actions button { flex: 1; } }
