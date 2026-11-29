@@ -9,6 +9,7 @@ import { makeBrowserClient } from '@/lib/bulletin-store';
 
 const PX = 15; // 1px(=0.75pt) → 15 twips
 const twips = (px: number) => Math.max(0, Math.round(px * PX));
+const WORD_BORDER_OVERHANG = 1.8; // px(≈27 twips): Word가 위·아래 문단 테두리를 오른쪽 끝 너머로 더 그리는 길이
 const MM = 56.6929; // 1mm → twips
 /** 글꼴: 미리보기와 같은 Noto Sans KR을 파일에 넣는다(embedded). 넣지 못하면 맑은 고딕으로 열리고 폭만 보정한다. */
 const NOTO = 'Noto Sans KR', NOTO_SEMIBOLD = 'Noto Sans KR SemiBold', MALGUN = 'Malgun Gothic', BATANG = 'Batang';
@@ -261,8 +262,11 @@ function paragraph(el: Element, frame: Frame, nodes?: Node[], align?: Align, giv
   const a = align ?? alignOf(cs), L = Math.max(0, (bullet ? box.rect.left : box.left) - frame.left), R = Math.max(0, frame.right - box.right);
   const slack = a === 'center' ? Math.min(Math.max(8, (box.right - box.left) * .3), L, R) : 0; // 양쪽 같은 만큼만 → 가운데 위치 유지
   const lined = Object.keys(border).length > 0; // 밑줄·테두리가 있는 문단은 화면 폭 그대로(선 길이 유지)
+  // Word는 위·아래 테두리를 문단 오른쪽 끝보다 약 1.35pt(1.8px) 더 길게 그린다(2026-11-29 PDF 측정).
+  // 오른쪽 테두리가 없는 밑줄은 그만큼 안쪽에서 끝내 화면의 선 끝(예: 교회 이름 밑줄과 하트 꼭짓점)과 맞춘다.
+  const overhang = lined && !border.right && (border.bottom || border.top) ? WORD_BORDER_OVERHANG : 0;
   return {
-    k: 'p', runs, align: a, left: a === 'right' && !lined ? 0 : L - slack, right: (a === 'left' || a === 'both') && !lined ? 0 : (lined ? Math.max(0, frame.right - box.rect.right) : R - slack),
+    k: 'p', runs, align: a, left: a === 'right' && !lined ? 0 : L - slack, right: (a === 'left' || a === 'both') && !lined ? 0 : (lined ? Math.max(0, frame.right - box.rect.right + overhang) : R - slack),
     line: Math.max(lh, imageHeight + 1), exact: true, top, bottom, border: Object.keys(border).length ? border : undefined, size,
   };
 }
