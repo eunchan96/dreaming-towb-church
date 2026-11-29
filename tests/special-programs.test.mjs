@@ -53,3 +53,10 @@ test('관리자 상세의 빠른 이동 목록은 표지·부별 구역·안내�
   assert.equal(specialSections(content, 'detail-section')[1].id, 'detail-section-b1');
   assert.deepEqual(specialSections({ cover: base().cover, blocks: [] }, 'x').map(s => s.label), ['표지']);
 });
+
+test('순서 줄의 가운데 내용은 굵게(bold) 표시할 수 있고, 참·거짓 값만 받는다', () => {
+  const bold = base(); bold.blocks[2].rows[0].bold = true;
+  assert.deepEqual(parseProgramContent(bold), bold);
+  const wrong = base(); wrong.blocks[2].rows[0].bold = 'yes';
+  assert.equal(parseProgramContent(wrong), null);
+});
