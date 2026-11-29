@@ -24,6 +24,9 @@ import {PaperView} from "./paper";
 import { bulletinThemes, themeOf } from "@/lib/bulletin-themes";
 import {useConfirm} from '../confirm-dialog';
 import {applyImport,importBulletinXml} from '@/lib/word-import';
+import {findDocxImages,imageMime} from '@/lib/word-import-images';
+import {uploadImage} from '@/lib/image-upload';
+import WordPhotos,{type WordPhoto} from './word-photos';
 import {PrintEditorProvider} from "./print-editor";
 import ChurchContentProvider from '@/app/church-content';
 import CommunityLinks from "./community-links";
@@ -77,6 +80,10 @@ export default function BulletinWorkspace() {
   const [preview, setPreview] = useState(false);
   const [printPreview, setPrintPreview] = useState(false);
   const wordInput = useRef<HTMLInputElement>(null);
+  const [wordPhotos, setWordPhotos] = useState<WordPhoto[] | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const photoFiles = useRef(new Map<string, File>());
   const printEdited = useRef(false);
   // Edits made in print preview from the detail view continue in the editor, where saving is expected.
   const closePrint = useCallback(() => { setPrintPreview(false); if (printEdited.current && view === 'detail') { setView('edit'); setPreview(false); } printEdited.current = false; }, [view]);
@@ -153,10 +160,12 @@ export default function BulletinWorkspace() {
   async function importWordFile(file: File) {
     if (!draft || draft.status !== 'draft' || busy) return;
     let xml = '';
+    let photos: WordPhoto[] = [];
     try {
       const { default: JSZip } = await import('jszip');
       const zip = await JSZip.loadAsync(await file.arrayBuffer());
       xml = (await zip.file('word/document.xml')?.async('string')) ?? '';
+      photos = await readWordPhotos(zip, xml);
     } catch { xml = ''; }
     if (!xml) { setMessage('Word(.docx) 파일을 열지 못했습니다. .docx 파일인지 확인해 주세요.'); return; }
     const result = importBulletinXml(xml);
@@ -169,6 +178,48 @@ export default function BulletinWorkspace() {
     markDirty();
     const review = result.fills.filter(fill => fill.confidence === 'check').map(fill => fill.title);
     setMessage(`Word에서 ${applied.filled.length + applied.added.length}개 항목을 채웠습니다.${applied.added.length ? ` 새로 추가: ${applied.added.map(title => title.replace(/^좋은 소식 · /, '')).join(', ')}.` : ''}${review.length ? ` 확인이 필요한 칸: ${review.join(', ')}.` : ''} 내용을 살펴본 뒤 저장해 주세요.`);
+    if (photos.length) { setPhotoError(''); setWordPhotos(photos); }
+  }
+
+  /** zip 안의 사진 후보를 읽어 미리보기 주소와 올릴 파일로 준비한다. */
+  async function readWordPhotos(zip: import('jszip'), xml: string): Promise<WordPhoto[]> {
+    const rels = (await zip.file('word/_rels/document.xml.rels')?.async('string')) ?? '';
+    const bytes = new Map<string, Uint8Array>();
+    for (const path of Object.keys(zip.files)) if (/^word\/media\//.test(path) && !zip.files[path].dir) bytes.set(path, await zip.file(path)!.async('uint8array'));
+    const found = findDocxImages(xml, rels, path => bytes.get(path)?.length);
+    photoFiles.current.clear();
+    return found.flatMap(image => {
+      const data = bytes.get(image.path); if (!data) return [];
+      const name = image.path.replace(/^.*\//, ''), type = imageMime(image.path);
+      photoFiles.current.set(image.path, new File([data as BlobPart], name, { type }));
+      return [{ ...image, name, bytes: data.length, url: URL.createObjectURL(new Blob([data as BlobPart], { type })) }];
+    });
+  }
+
+  function closeWordPhotos() { for (const photo of wordPhotos ?? []) URL.revokeObjectURL(photo.url); photoFiles.current.clear(); setWordPhotos(null); setPhotoError(''); }
+
+  /** 고른 사진을 이미지 보관함에 올리고 표지 이미지로 붙인다. 하나가 실패해도 나머지는 계속한다. */
+  async function addWordPhotos(paths: string[]) {
+    if (!client || !draft || draft.status !== 'draft') return;
+    setPhotoBusy(true); setPhotoError('');
+    const added: BulletinItem[] = [], failed: string[] = [];
+    for (const [index, path] of paths.entries()) {
+      const file = photoFiles.current.get(path); if (!file) continue;
+      try {
+        const title = `${draft.issueNumber}호 주보 사진${paths.length > 1 ? ` ${index + 1}` : ''}`;
+        const image = await uploadImage(client, file, { title });
+        added.push({ id: crypto.randomUUID(), title: image.title, body: '', kind: 'image', content: { assetId: image.id, alt: image.alt }, webVisible: true, reviewOnCopy: false, needsReview: false });
+      } catch (error) { failed.push(`${file.name}: ${(error as Error).message}`); }
+    }
+    setPhotoBusy(false);
+    if (added.length) {
+      setGroups(current => ({ ...current, ...Object.fromEntries(added.map(item => [item.id, '표지' as BulletinSection])) }));
+      setDraft(current => current && ({ ...current, items: [...current.items, ...added] }));
+      markDirty();
+      setMessage(`사진 ${added.length}장을 표지 이미지로 추가했습니다. 이미지 설명은 이름과 같게 들어갔으니 필요하면 고쳐 주세요.${failed.length ? ` 올리지 못한 사진: ${failed.join(', ')}` : ''}`);
+    }
+    if (failed.length && !added.length) { setPhotoError(failed.join('\n')); return; }
+    closeWordPhotos();
   }
 
   async function login(form: FormData) {
@@ -415,7 +466,7 @@ export default function BulletinWorkspace() {
         </div>:null}
       </>:<section className={view_.empty}><p>주보를 선택하거나 새로 작성해 주세요.</p></section>):null}
     </>}
-  </main></AdminShell>{confirmDialog}{scheduleOpen?<ScheduleDialog defaultDate={scheduleOpen} onCancel={()=>setScheduleOpen(null)} onSubmit={iso=>{setScheduleOpen(null);void changePublication(true,iso);}}/>:null}</>;
+  </main></AdminShell>{confirmDialog}{wordPhotos?<WordPhotos photos={wordPhotos} busy={photoBusy} error={photoError} onCancel={closeWordPhotos} onConfirm={paths=>void addWordPhotos(paths)}/>:null}{scheduleOpen?<ScheduleDialog defaultDate={scheduleOpen} onCancel={()=>setScheduleOpen(null)} onSubmit={iso=>{setScheduleOpen(null);void changePublication(true,iso);}}/>:null}</>;
 }
 
 /** The offering line is a fixed phrase without a trailing period. */
