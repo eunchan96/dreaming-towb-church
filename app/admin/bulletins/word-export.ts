@@ -509,15 +509,22 @@ function orderTable(rows: Element[], frame: Frame): Tbl {
             // 가운데를 비워 두고 점선을 둘로 나눈 줄은 입력 자리: 탭 두 개 사이에 본문 색 빈칸을 두어
             // Word에서 그 빈칸을 골라 쓰면 점선 가운데에 본문 색으로 들어간다(탭에 붙여 쓰면 점선 색을 따라간다).
             const slot = !text.length && dots.length > 1, two = text.length > 0 || slot;
-            const runs: Run[] = [{ t: 'tab', style }];
+            // 점선과 가운데 글자 사이 간격: 화면에서 잰 너비만큼 전각 공백(글자 크기 = 너비)을 넣는다.
+            // Word의 점선 탭은 글자 바로 앞까지 채우므로, 이 공백이 없으면 점과 글자가 붙는다.
+            const first = text[0]?.getBoundingClientRect(), last = text[text.length - 1]?.getBoundingClientRect();
+            const gapL = first && dots.length > 1 ? Math.max(0, first.left - dots[0].getBoundingClientRect().right) : 0;
+            const gapR = last && dots.length > 1 ? Math.max(0, dots[dots.length - 1].getBoundingClientRect().left - last.right) : 0;
+            const gap = (w: number): Run[] => w >= 1 ? [{ ...runStyle(text[0]), text: ' ', size: Math.max(2, Math.round(w * 1.5)) }] : [];
+            const runs: Run[] = [{ t: 'tab', style }, ...gap(gapL)];
             for (const t of text) collectRuns(t, runs);
+            runs.push(...gap(gapR));
             if (slot) runs.push({ ...runStyle(kid), text: ' ' });
             if (two) runs.push({ t: 'tab', style });
             const cs = getComputedStyle(kid), lh = cs.lineHeight === 'normal' ? px(cs.fontSize) * 1.4 : px(cs.lineHeight);
             // 가운데 글자: 점선 사이 가운데면 가운데 탭, 여러 줄이 같은 자리에서 시작하도록 놓였으면 그 자리의 왼쪽 탭.
             const tr = text.length ? text[0].getBoundingClientRect() : undefined, from = tr ? tr.left - edges[i] : 0;
             const centred = !tr || Math.abs(tr.left + tr.width / 2 - (kr.left + kr.width / 2)) < 2;
-            const middle = centred ? { type: 'center' as const, pos: width / 2 } : { type: 'left' as const, pos: from };
+            const middle = centred ? { type: 'center' as const, pos: width / 2 } : { type: 'left' as const, pos: Math.max(0, from - gapL) };
             blocks = [{ k: 'p', runs: trimRuns(runs), align: 'left', left: 0, right: 0, line: lh, exact: true, top: kr.top, bottom: kr.bottom, size: px(cs.fontSize), tabs: two ? [middle, { type: 'right', pos: width - 1 }] : [{ type: 'right', pos: width - 1 }] }];
           } else blocks = stack(walk(kid, cellFrame), kr.top);
           return { width, pad: [0, 0, 0, Math.max(0, kr.left - edges[i])], vAlign: 'center', border: rowBorder ? { bottom: rowBorder.bottom, top: rowBorder.top } : undefined, blocks };

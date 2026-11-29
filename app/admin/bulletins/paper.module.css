@@ -435,8 +435,9 @@ small.churchLine { font-size: .88em; }
 .schedule > .scheduleColumn > :is(.scheduleLabel, .scheduleTime) { padding-top: .12em; padding-bottom: .12em; align-self: stretch; display: flex; align-items: center; justify-content: center; }
 
 /* ── 2026-11-16 print pass 3 ── */
-/* 예배 순서 점선: 배경 그림 대신 점선 테두리 → PDF·인쇄에서 벡터로 또렷하고 진하게 */
-.leader > i { height: 0 !important; background: none !important; border-top: .16em dotted #5f564b; align-self: center; }
+/* 예배 순서 점선: Word 주보의 가운뎃점(·) 점선과 같은 모양 — 지름 약 .12em의 점을 .56em 간격으로(Word 가운뎃점 폭).
+   SVG 벡터 점이라 PDF·인쇄에서도 또렷하다(2026-11-29: 촘촘한 점선 테두리에서 바꿈). */
+.leader > i { height: .56em !important; border: 0 !important; align-self: center; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='45' height='45'%3E%3Ccircle cx='22.5' cy='22.5' r='4.8' fill='%235f564b'/%3E%3C/svg%3E") left center / .56em .56em repeat-x !important; }
 /* 예배 안내: 상자를 정확히 3등분, 각 열을 정확히 2등분한 곳에 세로선 */
 .schedule { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
 .schedule > .scheduleColumn { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; padding: .5em 0 !important; }
