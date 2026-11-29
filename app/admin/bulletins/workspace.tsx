@@ -160,7 +160,7 @@ export default function BulletinWorkspace() {
     } catch { xml = ''; }
     if (!xml) { setMessage('Word(.docx) 파일을 열지 못했습니다. .docx 파일인지 확인해 주세요.'); return; }
     const result = importBulletinXml(xml);
-    if (!result.fills.length) { setMessage('이 Word 파일에서 주보 항목을 찾지 못했습니다. 이 화면의 Word 내려받기로 만든 파일(표 모양)만 읽을 수 있습니다.'); return; }
+    if (!result.fills.length) { setMessage('이 Word 파일에서 주보 항목을 찾지 못했습니다. 주보 Word 파일(표 또는 글상자로 만든 것)만 읽을 수 있습니다.'); return; }
     const other = result.serviceDate && result.serviceDate !== draft.serviceDate ? `\n파일의 날짜(${longDate(result.serviceDate)})가 이 주보(${longDate(draft.serviceDate)})와 다릅니다.` : '';
     if (!await confirm({ title: `Word 내용을 ${draft.issueNumber}호 주보에 채울까요?`, message: `${result.fills.length}개 항목을 읽었습니다. 같은 이름의 칸은 지금 내용을 덮어씁니다.${other}\n채운 뒤에도 저장하기 전에는 바뀌지 않습니다.`, confirmLabel: '채우기' })) return;
     const applied = applyImport(draft.items, result);
@@ -386,7 +386,7 @@ export default function BulletinWorkspace() {
                 options={bulletinThemes.map(theme=>({value:theme.key,label:<span className={view_.themeOption}>{theme.layout==='modern'?<i className={view_.themeDot} style={{background:theme.swatch[0]}} aria-hidden="true"/>:null}{theme.key==='classic'?'기본 테마':theme.name}</span>,hint:undefined}))}
                 onChange={key=>{setDraft(current=>current&&({...current,theme:key}));markDirty();}}/>
               <button type="button" className={view_.btn} disabled={locked} onClick={() => setPrintPreview(true)}>인쇄 미리보기</button>
-              {draft.status==='draft'?<><input ref={wordInput} type="file" hidden accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void importWordFile(file);}}/><button type="button" className={view_.btn} disabled={locked} title="이 화면에서 내려받은 Word(.docx) 파일을 올리면 주보 칸에 채워 줍니다." onClick={()=>wordInput.current?.click()}>Word에서 불러오기</button></>:null}
+              {draft.status==='draft'?<><input ref={wordInput} type="file" hidden accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void importWordFile(file);}}/><button type="button" className={view_.btn} disabled={locked} title="주보 Word(.docx) 파일을 올리면 주보 칸에 채워 줍니다." onClick={()=>wordInput.current?.click()}>Word에서 불러오기</button></>:null}
               {view==='detail'?<>
                 <button type="button" className={view_.btn} disabled={locked} title={draft.status==='published'?'게시를 취소하고 초안으로 돌린 뒤 수정합니다.':undefined} onClick={()=>{if(draft.status==='published'){void changePublication(false);return;}setView('edit');setPreview(false);}}>수정</button>
                 {draft.status==='draft'?<>{deleteButton}{scheduleButton}<SaveButton className={`${view_.btn} ${view_.primary}`} disabled={locked} disabledHint="처리 중입니다." onClick={()=>void changePublication(true)}>게시하기</SaveButton></>:<button type="button" className={`${view_.btn} ${view_.ghost}`} disabled={locked} onClick={()=>void changePublication(false)}>게시 취소</button>}

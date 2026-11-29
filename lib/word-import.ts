@@ -4,7 +4,7 @@
  * 읽은 결과는 바로 저장하지 않고 에디터에 채우는 "초안"이며, 확신이 낮은 항목은 check로 표시한다.
  */
 import type {BlockContent, BlockKind, BulletinItem} from './bulletins';
-import {defaultOrderRows, rowIdentity, standingFooter} from './bulletin-defaults.mjs';
+import {defaultOrderRows, defaultStaffRows, rowIdentity, standingFooter} from './bulletin-defaults.mjs';
 
 type Node = {tag: 'tbl' | 'tr' | 'tc' | 'p'; kids: Node[]; text: string};
 
@@ -145,7 +145,12 @@ function readOrder(root: Node, claimed: Set<Node>, fills: ImportFill[], allParas
   }
   const intro = allParas.find(p => /^↑\s*하나님은/.test(p)) ?? defaultOrderRows[0][0];
   const footer = allParas.find(p => /^↑\s*표시/.test(p)) ?? standingFooter;
-  // 기본 행과 맞춰 본다: 빠진 기본 행은 끈 채로 제자리에, 새 행은 그대로 넣는다.
+  fills.push(orderFill(rows, intro, footer, 'high'));
+}
+
+type OrderRow = {mark: boolean; label: string; value: string; role: string};
+/** 읽은 순서 행을 기본 행과 맞춘다: 빠진 기본 행은 끈 채로 제자리에, 새 행은 그대로 넣는다. */
+function orderFill(rows: OrderRow[], intro: string, footer: string, confidence: ImportFill['confidence']): ImportFill {
   const defaults = defaultOrderRows.slice(1);
   const out: string[][] = [[intro, '', '']], disabled: number[] = [];
   let pointer = 0;
@@ -157,7 +162,20 @@ function readOrder(root: Node, claimed: Set<Node>, fills: ImportFill[], allParas
     out.push([(row.mark ? '↑ ' : '') + base, row.value, row.role]);
   }
   putMissing(defaults.length);
-  fills.push({title: '예배 순서', kind: 'worship', content: {rows: out, fullRows: [0], footer, disabledRows: disabled}, confidence: 'high'});
+  return {title: '예배 순서', kind: 'worship', content: {rows: out, fullRows: [0], footer, disabledRows: disabled}, confidence};
+}
+
+const TORAH_HEAD = /^[<〈]\s*(나의\s*묵상|토라\s*&\s*토브)\s*[>〉]$/;
+/** "< 나의 묵상 >" / "< 토라&토브 >" 머리글마다 본문 위치·말씀을 나눈다. */
+function readTorah(lines: string[], fills: ImportFill[], unmatched: string[]) {
+  for (let i = 0; i < lines.length;) {
+    const m = lines[i].match(TORAH_HEAD);
+    if (!m) { unmatched.push(lines[i]); i++; continue; }
+    let j = i + 1; while (j < lines.length && !TORAH_HEAD.test(lines[j])) j++;
+    const part = lines.slice(i + 1, j);
+    fills.push({title: m[1].replace(/\s+/g, '') === '나의묵상' ? '나의 묵상' : '토라&토브', kind: 'sermon', content: {reference: part[0] ?? ''}, body: part.slice(1).join('\n'), confidence: 'high'});
+    i = j;
+  }
 }
 
 const HEADERS = ['예배 안내', '예배 공지사항', '다음 주 봉사위원', '섬기는 이들', '묵상 가이드', '토라&토브', '메모', '기도'];
@@ -215,15 +233,7 @@ function readSections(root: Node, claimed: Set<Node>, fills: ImportFill[], unmat
     fills.push({title: '묵상 가이드', kind: 'text', body: (hasBy ? guide.slice(0, -1) : guide).join('\n'), ...(hasBy ? {content: {attribution: last}} : {}), confidence: 'high'});
   }
 
-  const torah = lines('토라&토브');
-  for (let i = 0; i < torah.length;) {
-    const m = torah[i].match(/^[<〈]\s*(나의\s*묵상|토라\s*&\s*토브)\s*[>〉]$/);
-    if (!m) { unmatched.push(torah[i]); i++; continue; }
-    let j = i + 1; while (j < torah.length && !/^[<〈]\s*(나의\s*묵상|토라\s*&\s*토브)\s*[>〉]$/.test(torah[j])) j++;
-    const part = torah.slice(i + 1, j);
-    fills.push({title: m[1].replace(/\s+/g, '') === '나의묵상' ? '나의 묵상' : '토라&토브', kind: 'sermon', content: {reference: part[0] ?? ''}, body: part.slice(1).join('\n'), confidence: 'high'});
-    i = j;
-  }
+  readTorah(lines('토라&토브'), fills, unmatched);
 
   const prayer = lines('기도');
   if (prayer.length) fills.push({title: '기도', kind: 'text', body: prayer.join('\n'), confidence: 'high'});
@@ -250,6 +260,164 @@ function readCover(root: Node, result: ImportResult, fills: ImportFill[]) {
   if (title.length) fills.push({title: '표지', kind: 'text', body: title.join('\n'), confidence: 'high', note: '표지 제목'});
 }
 
+/* ───────── 2단계: 글상자로 만든 옛 방식 파일 ───────── */
+
+/** 글상자(w:txbxContent) 안의 글을 상자별 줄 목록으로. Word 호환용 중복(mc:Fallback)은 뺀다. */
+export function textBoxLines(xml: string): string[][] {
+  const stripped = xml.replace(/<mc:Fallback>[\s\S]*?<\/mc:Fallback>/g, '');
+  const boxes: string[][] = [];
+  for (const m of stripped.matchAll(/<w:txbxContent>([\s\S]*?)<\/w:txbxContent>/g)) {
+    const lines = paragraphs(parseDocumentXml(m[1])).map(l => l.replace(/ {3,}/g, '   ').trim()).filter(Boolean);
+    if (lines.length) boxes.push(lines);
+  }
+  return boxes;
+}
+
+const DOTS = /^[…\s.·]+$/;
+const ROLE = /^(다\s*같\s*이|인\s*도\s*자|.+(?:목사|집사|전도사|장로|권사))$/;
+const NEWS_START = /^\s*(\d+)\s*[.．]\s*[<〈]\s*([^>〉]+?)\s*[>〉]\s*(.*)$/;
+const NEWS_NAMED = /^\s*[<〈]\s*([^>〉]+?)\s*[>〉]\s*(.*)$/;
+
+/** "11/15 백선남집사 /22 최인수집사 12/6 …" → [날짜, 값][] ("/22"는 앞의 달을 따른다) */
+function dateValues(text: string): [string, string][] {
+  const out: [string, string][] = [];
+  let month = '', last = -1;
+  const marks = [...text.matchAll(/(\d{1,2})\s*\/\s*(\d{1,2})(?=\s|$)|\/\s*(\d{1,2})(?=\s|$)/g)];
+  marks.forEach((m, i) => {
+    if (m[1]) month = m[1];
+    const date = `${m[1] ?? month}/${m[2] ?? m[3]}`;
+    const end = i + 1 < marks.length ? marks[i + 1].index! : text.length;
+    out.push([date, text.slice(m.index! + m[0].length, end).trim()]);
+    last = i;
+  });
+  return last < 0 ? [] : out;
+}
+
+function readNewsLines(lines: string[], fills: ImportFill[]) {
+  type Entry = {name: string; first: string; more: string[]};
+  const entries: Entry[] = [];
+  for (const line of lines) {
+    const numbered = line.match(NEWS_START);
+    if (numbered) { entries.push({name: numbered[2], first: numbered[3].trim(), more: []}); continue; }
+    const named = line.match(NEWS_NAMED);
+    const current = entries[entries.length - 1];
+    // 번호 없이 이어지는 <온라인 건축헌금>은 앞의 헌금 계좌에 붙고, <안내>는 기도 줄 바로 아래의 새 항목이다.
+    if (named && current && /헌금/.test(current.name) && /헌금/.test(named[1])) { current.more.push(`${named[1]}: ${named[2].trim()}`); continue; }
+    if (named) { entries.push({name: named[1], first: named[2].trim(), more: []}); continue; }
+    if (current) current.more.push(line.trim());
+  }
+  const prayer = entries.find(e => compact(e.name) === '기도'), guide = entries.find(e => compact(e.name) === '안내');
+  for (const e of entries) {
+    const name = compact(e.name);
+    if (e === prayer || e === guide) continue;
+    if (/헌금/.test(name)) {
+      fills.push({title: '좋은 소식 · 헌금', kind: 'text', body: [`${e.name}: ${e.first}`, ...e.more].join('\n'), confidence: 'high'});
+      continue;
+    }
+    fills.push({title: `좋은 소식 · ${e.name}`, kind: 'text', body: [e.first, ...e.more].map(l => l.trim()).filter(Boolean).join('\n'), confidence: 'high'});
+  }
+  if (prayer) {
+    const prayers = dateValues(prayer.first), guides = guide ? dateValues(guide.first) : [];
+    const rows = prayers.map(([date, who], i) => [date, tidyPerson(who), guides[i]?.[1] ?? '']);
+    if (rows.length) fills.push({title: '좋은 소식 · 기도･안내', kind: 'worship', content: {rows}, confidence: 'check', note: '날짜별 기도·안내 이름이 맞는지 확인해 주세요.'});
+    if (guide?.more.length) fills.push({title: '좋은 소식 · 안내', kind: 'text', body: guide.more.join('\n'), confidence: 'high'});
+  }
+}
+
+function readOrderLines(lines: string[], fills: ImportFill[]) {
+  const rows: OrderRow[] = [];
+  let mark = false, current: {label: string; mark: boolean; tokens: string[]} | null = null;
+  let intro = '';
+  const finish = () => {
+    if (!current) return;
+    let role = '', value = '';
+    const tokens = current.tokens;
+    if (tokens.length && ROLE.test(tokens[tokens.length - 1])) role = tokens.pop()!;
+    value = tokens.join(' ');
+    rows.push({mark: current.mark, label: current.label, value, role: tidyRole(role)});
+    current = null;
+  };
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (/^↑$/.test(line)) { finish(); mark = true; continue; }
+    if (/^↑\s*표/.test(line)) { finish(); continue; }
+    if (ORDER_LABELS.has(rowIdentity(line)) || ORDER_LABELS.has(rowIdentity(line.replace(/\s/g, '')))) {
+      finish(); current = {label: line.replace(/\s+/g, ' ').replace(/^(.)\s(.)$/, '$1$2'), mark, tokens: []}; mark = false; continue;
+    }
+    if (!current) { if (/하나님은/.test(line)) intro = line; continue; }
+    if (DOTS.test(line)) continue;
+    // "………헌금은 헌금함에 하시면 됩니다……" 처럼 점선 속에 든 값
+    current.tokens.push(line.replace(/[…·]{2,}/g, ' ').replace(/\s+/g, ' ').trim());
+  }
+  finish();
+  if (rows.length < 4) return false;
+  // 글자 사이를 벌려 쓴 이름("찬   송")은 공백을 줄여 기본 이름에 맞춘다.
+  const tidy = rows.map(r => ({...r, label: defaultOrderRows.map(d => d[0].replace(/^↑\s*/, '')).find(d => rowIdentity(d) === rowIdentity(r.label)) ?? r.label}));
+  const introText = '↑ ' + (intro || defaultOrderRows[0][0].replace(/^↑\s*/, '')).replace(/^↑\s*/, '').replace(/\s*\(일어섬\)\s*$/, '').trim();
+  fills.push(orderFill(tidy, introText, standingFooter, 'check'));
+  return true;
+}
+
+function readStaffLines(lines: string[], fills: ImportFill[]) {
+  const defaults = defaultStaffRows;
+  const found: string[][] = [];
+  for (let i = 0; i < lines.length; i += 2) {
+    const label = lines[i], value = (lines[i + 1] ?? '').trim();
+    // 영상과 유튜브를 따로 적은 옛 모양은 기본 칸 하나로 합친다.
+    if (compact(label) === '예배영상' && compact(lines[i + 2] ?? '') === '유튜브팀') {
+      found.push([defaults.find(d => compact(d[0]) === '영상･유튜브')?.[0] ?? '영상･유튜브', [value, lines[i + 3] ?? ''].map(v => v.trim()).filter(Boolean).join(' ･ ')]);
+      i += 2; continue;
+    }
+    // 예배 찬양·반주는 이름을 공백으로만 이어 적은 경우가 많아 기본 모양(' · ')으로 맞춘다.
+    const names = /^(예배찬양|예배반주)$/.test(compact(label)) ? value.split(/\s+/).join(' · ') : value;
+    found.push([defaults.find(d => rowIdentity(d[0]) === rowIdentity(label))?.[0] ?? label.trim(), names]);
+  }
+  // 기본 칸 순서를 따르고, 새 칸은 맨 끝의 교회 청소 앞에 둔다.
+  const order = (row: string[]) => { const at = defaults.findIndex(d => d[0] === row[0]); return at >= 0 ? at : defaults.length - 1.5; };
+  const rows = found.map((row, i) => ({row, i})).sort((x, y) => order(x.row) - order(y.row) || x.i - y.i).map(({row}) => [row[0], row[1], '']);
+  if (rows.length) fills.push({title: '섬기는 이들', kind: 'worship', content: {rows}, confidence: 'check', note: '담당자 칸을 확인해 주세요.'});
+}
+
+function readVolunteerLines(lines: string[], fills: ImportFill[]) {
+  const labels = lines.filter(l => /^(교회\s*청소|기도\s*인도)$/.test(l)).map(l => l.replace(/\s+/g, ' '));
+  const rest = lines.filter(l => !/^(교회\s*청소|기도\s*인도)$/.test(l));
+  const rows = labels.map((label, i) => {
+    const text = rest[i] ?? '', date = text.match(/\d{1,2}\/\d{1,2}/)?.[0] ?? '';
+    return [label, tidyPerson(text.replace(date, '').trim()), date];
+  });
+  if (rows.length) fills.push({title: '다음 주 봉사위원', kind: 'worship', content: {rows}, confidence: 'check', note: '봉사위원 이름·날짜 위치를 확인해 주세요.'});
+}
+
+/** 글상자 하나가 무엇인지 알아보고 해당 칸으로 읽는다. */
+function readBoxes(boxes: string[][], result: ImportResult, fills: ImportFill[], unmatched: string[]) {
+  const datePattern = /^(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})/;
+  for (const lines of boxes) {
+    const joined = lines.join('\n'), compactFirst = compact(lines[0]);
+    const date = lines.map(l => l.match(datePattern)).find(Boolean);
+    if (date && lines.length <= 4) {
+      result.serviceDate ??= `${date[1]}-${date[2].padStart(2, '0')}-${date[3].padStart(2, '0')}`;
+      const issue = lines.map(l => l.match(/^(\d+)\s*호$/)).find(Boolean);
+      if (issue) result.issueNumber ??= Number(issue[1]);
+    } else if (lines.filter(l => NEWS_START.test(l)).length >= 2) readNewsLines(lines, fills);
+    else if (lines.some(l => TORAH_HEAD.test(l))) readTorah(lines, fills, unmatched);
+    else if (lines.filter(l => ORDER_LABELS.has(rowIdentity(l.replace(/\s/g, '')))).length >= 4) { if (!readOrderLines(lines, fills)) unmatched.push(lines[0]); }
+    else if (/^(담임\s*목사)$/.test(lines[0])) readStaffLines(lines, fills);
+    else if (/^(교회\s*청소|기도\s*인도)$/.test(lines[0]) && lines.length <= 8) readVolunteerLines(lines, fills);
+    else if (/하늘보좌|예배\s*안내/.test(joined) && lines.length <= 14 && /오전|저녁|새벽/.test(joined)) continue; // 예배 안내(기본 설정)
+    else if (lines.every(l => /^[-•·]\s*\S/.test(l)) && /예배\s*말씀/.test(joined)) {
+      fills.push({title: '예배 공지사항', kind: 'text', body: lines.map(l => l.replace(/^[-•·]\s*/, '').replace(/\s*:\s*/, ': ').trim()).join('\n'), confidence: 'high'});
+    } else {
+      const last = lines[lines.length - 1], by = last.match(/^(.*?)\s*([<〈][^<>〈〉]+[>〉])\s*$/);
+      if (by && by[1].length > 20 || (by && lines.length > 1)) {
+        const body = [...lines.slice(0, -1), by![1]].map(l => l.trim()).filter(Boolean).join('\n');
+        fills.push({title: '묵상 가이드', kind: 'text', body, content: {attribution: by![2]}, confidence: 'check', note: '묵상 글과 글쓴이를 확인해 주세요.'});
+      } else if (lines.length >= 2 && joined.length > 40) {
+        fills.push({title: '기도', kind: 'text', body: joined, confidence: 'check', note: '기도문인지 확인해 주세요.'});
+      } else if (compactFirst) unmatched.push(lines[0]);
+    }
+  }
+}
+
 /** document.xml → 에디터에 채울 내용 */
 export function importBulletinXml(xml: string): ImportResult {
   const root = parseDocumentXml(xml);
@@ -260,6 +428,15 @@ export function importBulletinXml(xml: string): ImportResult {
   readNews(root, claimed, fills);
   readOrder(root, claimed, fills, allParas);
   readSections(root, claimed, fills, unmatched);
+  // 표로 읽지 못한 칸은 글상자(옛 방식)에서 찾는다. 표에서 읽은 칸은 그대로 둔다.
+  const boxFills: ImportFill[] = [];
+  readBoxes(textBoxLines(xml), result, boxFills, unmatched);
+  const have = new Set(fills.map(f => compact(f.title)));
+  const haveNews = fills.some(f => /^좋은소식·/.test(compact(f.title)));
+  for (const fill of boxFills) {
+    if (/^좋은소식·/.test(compact(fill.title)) ? haveNews : have.has(compact(fill.title))) continue;
+    fills.push(fill);
+  }
   return result;
 }
 
