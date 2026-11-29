@@ -23,6 +23,7 @@ import { errorMessage, loadBulletins, makeBrowserClient, saveDraft, type SavedBu
 import {PaperView} from "./paper";
 import { bulletinThemes, themeOf } from "@/lib/bulletin-themes";
 import {useConfirm} from '../confirm-dialog';
+import {applyImport,importBulletinXml} from '@/lib/word-import';
 import {PrintEditorProvider} from "./print-editor";
 import ChurchContentProvider from '@/app/church-content';
 import CommunityLinks from "./community-links";
@@ -75,6 +76,7 @@ export default function BulletinWorkspace() {
   const [groups,setGroups]=useState<Record<string,BulletinSection>>({});
   const [preview, setPreview] = useState(false);
   const [printPreview, setPrintPreview] = useState(false);
+  const wordInput = useRef<HTMLInputElement>(null);
   const printEdited = useRef(false);
   // Edits made in print preview from the detail view continue in the editor, where saving is expected.
   const closePrint = useCallback(() => { setPrintPreview(false); if (printEdited.current && view === 'detail') { setView('edit'); setPreview(false); } printEdited.current = false; }, [view]);
@@ -145,6 +147,28 @@ export default function BulletinWorkspace() {
     const item=draft?.items.find(item=>item.id===id);if(item)setGroups(current=>({...current,[id]:current[id]??sectionFor(item)}));
     setDraft((current) => current && ({ ...current, items: current.items.map((item) => item.id === id ? editItem(item, changes) : item) }));
     markDirty(); setMessage("");
+  }
+
+  /** Word(.docx)에서 읽은 내용을 지금 초안에 채운다. 바로 저장하지 않고, 확인이 필요한 칸은 표시한다. */
+  async function importWordFile(file: File) {
+    if (!draft || draft.status !== 'draft' || busy) return;
+    let xml = '';
+    try {
+      const { default: JSZip } = await import('jszip');
+      const zip = await JSZip.loadAsync(await file.arrayBuffer());
+      xml = (await zip.file('word/document.xml')?.async('string')) ?? '';
+    } catch { xml = ''; }
+    if (!xml) { setMessage('Word(.docx) 파일을 열지 못했습니다. .docx 파일인지 확인해 주세요.'); return; }
+    const result = importBulletinXml(xml);
+    if (!result.fills.length) { setMessage('이 Word 파일에서 주보 항목을 찾지 못했습니다. 이 화면의 Word 내려받기로 만든 파일(표 모양)만 읽을 수 있습니다.'); return; }
+    const other = result.serviceDate && result.serviceDate !== draft.serviceDate ? `\n파일의 날짜(${longDate(result.serviceDate)})가 이 주보(${longDate(draft.serviceDate)})와 다릅니다.` : '';
+    if (!await confirm({ title: `Word 내용을 ${draft.issueNumber}호 주보에 채울까요?`, message: `${result.fills.length}개 항목을 읽었습니다. 같은 이름의 칸은 지금 내용을 덮어씁니다.${other}\n채운 뒤에도 저장하기 전에는 바뀌지 않습니다.`, confirmLabel: '채우기' })) return;
+    const applied = applyImport(draft.items, result);
+    setGroups(current => ({ ...current, ...Object.fromEntries(applied.items.filter(item => !(item.id in current)).map(item => [item.id, sectionFor(item)])) }));
+    setDraft(current => current && ({ ...current, items: applied.items }));
+    markDirty();
+    const review = result.fills.filter(fill => fill.confidence === 'check').map(fill => fill.title);
+    setMessage(`Word에서 ${applied.filled.length + applied.added.length}개 항목을 채웠습니다.${applied.added.length ? ` 새로 추가: ${applied.added.map(title => title.replace(/^좋은 소식 · /, '')).join(', ')}.` : ''}${review.length ? ` 확인이 필요한 칸: ${review.join(', ')}.` : ''} 내용을 살펴본 뒤 저장해 주세요.`);
   }
 
   async function login(form: FormData) {
@@ -362,6 +386,7 @@ export default function BulletinWorkspace() {
                 options={bulletinThemes.map(theme=>({value:theme.key,label:<span className={view_.themeOption}>{theme.layout==='modern'?<i className={view_.themeDot} style={{background:theme.swatch[0]}} aria-hidden="true"/>:null}{theme.key==='classic'?'기본 테마':theme.name}</span>,hint:undefined}))}
                 onChange={key=>{setDraft(current=>current&&({...current,theme:key}));markDirty();}}/>
               <button type="button" className={view_.btn} disabled={locked} onClick={() => setPrintPreview(true)}>인쇄 미리보기</button>
+              {draft.status==='draft'?<><input ref={wordInput} type="file" hidden accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void importWordFile(file);}}/><button type="button" className={view_.btn} disabled={locked} title="이 화면에서 내려받은 Word(.docx) 파일을 올리면 주보 칸에 채워 줍니다." onClick={()=>wordInput.current?.click()}>Word에서 불러오기</button></>:null}
               {view==='detail'?<>
                 <button type="button" className={view_.btn} disabled={locked} title={draft.status==='published'?'게시를 취소하고 초안으로 돌린 뒤 수정합니다.':undefined} onClick={()=>{if(draft.status==='published'){void changePublication(false);return;}setView('edit');setPreview(false);}}>수정</button>
                 {draft.status==='draft'?<>{deleteButton}{scheduleButton}<SaveButton className={`${view_.btn} ${view_.primary}`} disabled={locked} disabledHint="처리 중입니다." onClick={()=>void changePublication(true)}>게시하기</SaveButton></>:<button type="button" className={`${view_.btn} ${view_.ghost}`} disabled={locked} onClick={()=>void changePublication(false)}>게시 취소</button>}
