@@ -1,6 +1,6 @@
 import { connection } from 'next/server';
 import { noStore, requireEditor } from '@/lib/server-access';
-import { songDetail, songFile, SongsUnavailable } from '@/lib/notion-songs';
+import { songDetail, songFile, SongsUnavailable, songUploadsEnabled } from '@/lib/notion-songs';
 
 const uuid = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
@@ -16,7 +16,8 @@ export async function GET(request: Request, { params }: RouteContext<'/api/songs
       const file = await songFile(id, Number(ppt));
       return file ? Response.json(file, { headers: noStore }) : Response.json({ error: 'PPT 파일을 찾을 수 없습니다.' }, { status: 404, headers: noStore });
     }
-    return Response.json(await songDetail(id), { headers: noStore });
+    // canUpload: 쓰기 토큰이 설정되어 있을 때만 화면에 PPT 올리기·빼기 버튼을 보여 준다.
+    return Response.json({ ...await songDetail(id), canUpload: songUploadsEnabled() }, { headers: noStore });
   } catch (error) {
     return Response.json({ error: error instanceof SongsUnavailable ? error.message : '곡 정보를 불러오지 못했습니다.' }, { status: 503, headers: noStore });
   }

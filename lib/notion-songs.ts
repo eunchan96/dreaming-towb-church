@@ -2,13 +2,15 @@
  * 찬양 곡 DB(Notion) 읽기 전용 접근. 서버에서만 쓴다(토큰이 브라우저로 나가면 안 된다).
  * 가사·악보는 곡 페이지 본문에, PPT는 'PPT' 파일 속성에 있다. 파일 주소는 1시간 뒤 만료되므로 저장하지 않고 요청 때마다 새로 받는다.
  */
+import { pptContentType } from './song-ppt.mjs';
+
 const API = 'https://api.notion.com/v1';
 const VERSION = '2022-06-28';
 const DEFAULT_DATABASE = '1ff61c11cd4d80d2ac4be164e34a5427';
 const LIST_TTL = 60_000;
 
 type RichText = { plain_text: string }[];
-type NotionFile = { name: string; type: 'file' | 'external'; file?: { url: string }; external?: { url: string } };
+type NotionFile = { name: string; type: 'file' | 'external'; file?: { url: string; expiry_time?: string }; external?: { url: string } };
 type Property = {
   type: string; title?: RichText; rich_text?: RichText; select?: { name: string } | null;
   multi_select?: { name: string }[]; files?: NotionFile[]; formula?: { type: string; string?: string | null }; checkbox?: boolean;
@@ -32,13 +34,27 @@ export class SongsUnavailable extends Error {}
 export const songDatabaseId = () => (process.env.NOTION_SONG_DATABASE_ID || DEFAULT_DATABASE).replace(/-/g, '');
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-async function notion<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = process.env.NOTION_TOKEN;
-  if (!token) throw new SongsUnavailable('찬양 곡 DB 연결 설정(NOTION_TOKEN)이 없습니다.');
+/** 쓰기(PPT 올리기·삭제)는 읽기 토큰과 따로 받은 NOTION_WRITE_TOKEN으로만 한다. */
+export const songUploadsEnabled = () => !!process.env.NOTION_WRITE_TOKEN;
+
+function failure(status: number, write: boolean) {
+  if (!write) return status === 404 ? '찬양 곡 DB를 찾을 수 없습니다. Notion에서 연결(통합)이 되어 있는지 확인해 주세요.' : '찬양 곡 DB를 불러오지 못했습니다.';
+  if (status === 404) return '곡 페이지를 찾을 수 없습니다. 쓰기용 통합이 곡 DB에 연결되어 있는지 확인해 주세요.';
+  if (status === 401 || status === 403) return '노션에 쓸 권한이 없습니다. 통합의 "콘텐츠 업데이트" 권한을 확인해 주세요.';
+  if (status === 400) return '노션이 이 파일을 받지 않았습니다. 5MB 이하의 PPT 파일인지 확인해 주세요.';
+  return '노션에 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
+}
+
+async function notion<T>(path: string, init?: RequestInit, write = false): Promise<T> {
+  const token = write ? process.env.NOTION_WRITE_TOKEN : process.env.NOTION_TOKEN;
+  if (!token) throw new SongsUnavailable(write ? 'PPT 올리기 설정(NOTION_WRITE_TOKEN)이 없습니다.' : '찬양 곡 DB 연결 설정(NOTION_TOKEN)이 없습니다.');
+  // 파일 전송은 multipart라서 Content-Type을 fetch가 경계선과 함께 직접 붙이게 둔다.
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}`, 'Notion-Version': VERSION };
+  if (!(init?.body instanceof FormData)) headers['Content-Type'] = 'application/json';
   for (let attempt = 0; attempt < 3; attempt++) {
-    const response = await fetch(API + path, { ...init, cache: 'no-store', headers: { Authorization: `Bearer ${token}`, 'Notion-Version': VERSION, 'Content-Type': 'application/json' } });
+    const response = await fetch(API + path, { ...init, cache: 'no-store', headers });
     if (response.status === 429) { await sleep((Number(response.headers.get('retry-after')) || 1) * 1000); continue; }
-    if (!response.ok) throw new SongsUnavailable(response.status === 404 ? '찬양 곡 DB를 찾을 수 없습니다. Notion에서 연결(통합)이 되어 있는지 확인해 주세요.' : '찬양 곡 DB를 불러오지 못했습니다.');
+    if (!response.ok) throw new SongsUnavailable(failure(response.status, write));
     return await response.json() as T;
   }
   throw new SongsUnavailable('찬양 곡 DB가 바쁩니다. 잠시 뒤 다시 시도해 주세요.');
@@ -135,4 +151,41 @@ export async function songFile(id: string, index: number): Promise<{ name: strin
   const file = (await songPage(id)).properties['PPT']?.files?.[index];
   const url = file ? fileUrl(file) : '';
   return file && url ? { name: file.name, url } : null;
+}
+
+type KeptFile = { name: string; type: 'file'; file: { url: string; expiry_time?: string } } | { name: string; type: 'external'; external: { url: string } };
+type NewFile = { name: string; type: 'file_upload'; file_upload: { id: string } };
+
+/** 노션의 files 속성은 보낸 배열로 통째로 바뀌므로, 남길 파일도 지금 모습 그대로 함께 보낸다. */
+const keep = (file: NotionFile): KeptFile => file.type === 'external'
+  ? { name: file.name, type: 'external', external: { url: file.external?.url ?? '' } }
+  : { name: file.name, type: 'file', file: { url: file.file?.url ?? '', ...(file.file?.expiry_time ? { expiry_time: file.file.expiry_time } : {}) } };
+
+/** PPT 속성을 저장하고, 개수가 기대와 다르면 바로 알린다(조용히 파일이 사라지는 일을 막는다). */
+async function savePpt(id: string, files: (KeptFile | NewFile)[]) {
+  await notion(`/pages/${id}`, { method: 'PATCH', body: JSON.stringify({ properties: { PPT: { files } } }) }, true);
+  listCache = undefined;
+  const saved = (await songPage(id)).properties['PPT']?.files?.length ?? 0;
+  if (saved !== files.length) throw new SongsUnavailable('노션에 저장된 PPT 개수가 맞지 않습니다. 노션 곡 페이지의 PPT를 확인해 주세요.');
+}
+
+/** 곡에 PPT 한 개를 더한다: 노션에 파일을 만들고 보낸 뒤 PPT 속성에 붙인다. 이름은 호출하는 쪽에서 정리해 넘긴다. */
+export async function addSongFile(id: string, name: string, bytes: Uint8Array): Promise<string[]> {
+  const existing = (await songPage(id)).properties['PPT']?.files ?? [];
+  const contentType = pptContentType(name);
+  const upload = await notion<{ id: string }>('/file_uploads', { method: 'POST', body: JSON.stringify({ filename: name, content_type: contentType }) }, true);
+  const form = new FormData();
+  form.append('file', new Blob([bytes as BlobPart], { type: contentType }), name);
+  await notion(`/file_uploads/${upload.id}/send`, { method: 'POST', body: form }, true);
+  await savePpt(id, [...existing.map(keep), { name, type: 'file_upload', file_upload: { id: upload.id } }]);
+  return [...existing.map(file => file.name), name];
+}
+
+/** 곡의 PPT 중 index번째를 목록에서 뺀다. 없으면 null, 있으면 남은 파일 이름들. */
+export async function removeSongFile(id: string, index: number): Promise<string[] | null> {
+  const existing = (await songPage(id)).properties['PPT']?.files ?? [];
+  if (!Number.isInteger(index) || index < 0 || index >= existing.length) return null;
+  const rest = existing.filter((_, i) => i !== index);
+  await savePpt(id, rest.map(keep));
+  return rest.map(file => file.name);
 }
