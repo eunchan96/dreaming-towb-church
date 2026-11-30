@@ -6,6 +6,7 @@ import SiteIcon from '@/app/site-icon';
 import type {BulletinImage} from '@/lib/church';
 import {folderNames} from '@/lib/image-upload';
 import AdminIcon from '../admin-icons';
+import {usePrompt} from '../confirm-dialog';
 import btn from '../buttons.module.css';
 import styles from './image-library.module.css';
 type Changes={title?:string;alt?:string;folder?:string};
@@ -21,6 +22,7 @@ const ALL='\u0000all',NONE='',NEW='\u0000new';
 /** 이미지 보관함: cards show name + folder; the detail dialog shows size and edits name · 설명 · 폴더, or deletes. */
 export default function ImageLibrary({images,busy,file,title,alt,fileInput,onTitle,onAlt,onFile,onUpload,onDelete,onEdit,onCancel}:Props){
  const [adding,setAdding]=useState(false),[query,setQuery]=useState('');
+ const [prompt,promptDialog]=usePrompt();
  const [folder,setFolder]=useState<string>(ALL),[created,setCreated]=useState<string[]>([]),[naming,setNaming]=useState(false),[newName,setNewName]=useState('');
  const [selected,setSelected]=useState<BulletinImage|null>(null),[draft,setDraft]=useState<Required<Changes>>({title:'',alt:'',folder:''});
  const dialog=useRef<HTMLDialogElement>(null),previous=useRef<HTMLElement|null>(null);
@@ -57,10 +59,11 @@ export default function ImageLibrary({images,busy,file,title,alt,fileInput,onTit
     <fieldset className={styles.detailFields} disabled={busy}>
      <label>이름<input aria-label="이미지 이름" maxLength={200} value={draft.title} onChange={e=>setDraft(current=>({...current,title:e.target.value}))}/></label>
      <label>설명<input aria-label="이미지 설명" maxLength={500} placeholder="비워 두면 이름을 씁니다" value={draft.alt} onChange={e=>setDraft(current=>({...current,alt:e.target.value}))}/></label>
-     <label>폴더<Select aria-label="이미지 폴더" value={draft.folder} onChange={value=>{if(value===NEW){const name=window.prompt('새 폴더 이름 (40자 이하)')?.trim().slice(0,40);if(name){setCreated(current=>current.includes(name)?current:[...current,name]);setDraft(current=>({...current,folder:name}));}return;}setDraft(current=>({...current,folder:value}));}} options={[{value:'',label:'폴더 없음'},...folderNames(images,[...created,draft.folder]).map(name=>({value:name,label:name})),{value:NEW,label:'+ 새 폴더'}]}/></label>
+     <label>폴더<Select aria-label="이미지 폴더" value={draft.folder} onChange={async value=>{if(value===NEW){const name=(await prompt({title:'새 폴더 만들기',label:'폴더 이름',placeholder:'예: 2026 부활절',maxLength:40,confirmLabel:'만들기'}))?.trim().slice(0,40);if(name){setCreated(current=>current.includes(name)?current:[...current,name]);setDraft(current=>({...current,folder:name}));}return;}setDraft(current=>({...current,folder:value}));}} options={[{value:'',label:'폴더 없음'},...folderNames(images,[...created,draft.folder]).map(name=>({value:name,label:name})),{value:NEW,label:'+ 새 폴더'}]}/></label>
      <div className={styles.detailActions}><button type="button" className={`${btn.btn} ${btn.ghost} ${styles.danger}`} onClick={()=>{const id=selected.id;close();onDelete(id);}}>이미지 삭제</button><button type="button" className={`${btn.btn} ${btn.primary}`} disabled={!changed||!draft.title.trim()} onClick={()=>void save()}>저장</button></div>
     </fieldset>
    </div>:null}
   </dialog>
+  {promptDialog}
  </div>;
 }

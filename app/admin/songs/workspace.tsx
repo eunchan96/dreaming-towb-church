@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { makeBrowserClient } from '@/lib/bulletin-store';
 import { firstInitial, matchesSong } from '@/lib/song-search.mjs';
@@ -13,6 +13,7 @@ import AdminShell from '../admin-shell';
 import Pager from '../pager';
 import ManagementHeading from '../management-heading';
 import ReauthPanel from '../reauth-panel';
+import { useConfirm } from '../confirm-dialog';
 import StatusMessage from '../status-message';
 import ui from '../management.module.css';
 import btn from '../buttons.module.css';
@@ -20,6 +21,8 @@ import page from '../bulletins/workspace.module.css';
 import styles from './songs.module.css';
 
 const PAGE_SIZE = 30;
+/** 한 번에 올릴 수 있는 PPT 개수 */
+const MAX_BATCH = 10;
 const INITIALS = ['ㄱ', 'ㄴ', 'ㄷ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅅ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
 const SONG_DB_URL = 'https://www.notion.so/1ff61c11cd4d80d2ac4be164e34a5427';
 const TITLE_WIDTHS =['46%', '62%', '38%', '54%', '70%', '42%', '58%', '34%'];
@@ -56,7 +59,8 @@ export default function SongsWorkspace() {
   const [query, setQuery] = useState(''), [initial, setInitial] = useState(''), [pptOnly, setPptOnly] = useState(false), [pageNo, setPageNo] = useState(1);
   // 열어 둔 곡은 주소(?song=…)에 둔다: 뒤로가기는 곡 목록으로, 새로고침·링크 공유는 같은 곡으로 돌아온다.
   const [openId, setOpenId] = useUrlParam('song'), [loaded, setLoaded] = useState<(SongDetail & { canUpload?: boolean }) | null>(null);
-  const [progress, setProgress] = useState('');
+  const [progress, setProgress] = useState(''), [confirm, confirmDialog] = useConfirm();
+  const [dragging, setDragging] = useState(false), dragDepth = useRef(0);
   const listScroll = useRef(0), wasOpen = useRef(false), fileInput = useRef<HTMLInputElement>(null);
 
   const api = useCallback(async (path: string, init?: { method: string; body?: unknown }) => {
@@ -65,7 +69,8 @@ export default function SongsWorkspace() {
     const response = await fetch(path, { method: init?.method, headers: { Authorization: `Bearer ${data.session.access_token}`, ...(init?.body ? { 'Content-Type': 'application/json' } : {}) }, body: init?.body ? JSON.stringify(init.body) : undefined });
     const body = await response.json().catch(() => ({}));
     if (response.status === 401) throw new Error('login');
-    if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : '불러오지 못했습니다.');
+    // 다른 관리자와 겹친 경우(409)처럼 응답 내용이 필요한 호출자를 위해 body를 오류에 붙여 둔다.
+    if (!response.ok) throw Object.assign(new Error(typeof body.error === 'string' ? body.error : '불러오지 못했습니다.'), { body });
     return body;
   }, [client]);
 
@@ -142,32 +147,58 @@ export default function SongsWorkspace() {
     setSongs(list => list.map(item => item.id === songId ? { ...item, pptCount: names.length } : item));
   }
 
-  // 파일은 먼저 임시 보관소로 올리고(요청 크기 제한을 피하려고), 서버가 거기서 노션으로 옮긴다.
-  async function upload(file: File) {
-    if (!detail || !client || busy) return;
-    const problem = checkSongPpt(file);
-    if (problem) { setMessage(problem); return; }
-    setBusy(true); setProgress('PPT를 올리는 중입니다…'); setMessage('');
+  /** 오류에서 사용자에게 보여 줄 문장을 꺼내고, 서버가 노션의 지금 PPT 목록을 함께 보냈으면(다른 관리자와 겹침) 화면을 그것에 맞춘다. */
+  function explain(error: unknown, songId: string) {
+    const failure = error as Error & { body?: { files?: unknown } };
+    if (Array.isArray(failure.body?.files)) applyFiles(songId, failure.body.files as string[]);
+    return failure.message === 'login' ? '로그인이 종료되었습니다. 같은 계정으로 다시 로그인해 주세요.' : failure.message;
+  }
+
+  // 파일은 먼저 임시 보관소로 올리고(요청 크기 제한을 피하려고), 서버가 거기서 노션으로 옮긴다. 여러 개는 겹치지 않게 하나씩 차례로 올린다.
+  async function upload(picked: File[]) {
+    if (!detail || !client || busy || !picked.length) return;
+    const valid = picked.filter(file => !checkSongPpt(file)).slice(0, MAX_BATCH), skipped = picked.length - valid.length;
+    if (!valid.length) { setMessage(checkSongPpt(picked[0]) ?? ''); return; }
+    setBusy(true); setMessage('');
+    let names = detail.files.map(file => file.name), done = 0;
     try {
-      const path = `${crypto.randomUUID()}.${pptExtension(file.name)}`;
-      const stored = await client.storage.from(SONG_UPLOAD_BUCKET).upload(path, file, { contentType: pptContentType(file.name), upsert: false });
-      if (stored.error) throw new Error('파일을 올리지 못했습니다. 다시 시도해 주세요.');
-      const body = await api(`/api/songs/${detail.id}/ppt`, { method: 'POST', body: { path, name: file.name } });
-      applyFiles(detail.id, body.files); setMessage('PPT를 올렸습니다.');
-    } catch (error) { setMessage((error as Error).message === 'login' ? '로그인이 종료되었습니다. 같은 계정으로 다시 로그인해 주세요.' : (error as Error).message); }
-    finally { setBusy(false); setProgress(''); }
+      for (const file of valid) {
+        setProgress(valid.length > 1 ? `PPT를 올리는 중입니다… (${done + 1}/${valid.length})` : 'PPT를 올리는 중입니다…');
+        const path = `${crypto.randomUUID()}.${pptExtension(file.name)}`;
+        const stored = await client.storage.from(SONG_UPLOAD_BUCKET).upload(path, file, { contentType: pptContentType(file.name), upsert: false });
+        if (stored.error) throw new Error('파일을 올리지 못했습니다. 다시 시도해 주세요.');
+        const body = await api(`/api/songs/${detail.id}/ppt`, { method: 'POST', body: { path, name: file.name, known: names } });
+        names = body.files; done++; applyFiles(detail.id, names);
+      }
+      setMessage((done === 1 ? 'PPT를 올렸습니다.' : `PPT ${done}개를 올렸습니다.`) + (skipped ? ` (${skipped}개는 형식·크기가 맞지 않아 제외)` : ''));
+    } catch (error) {
+      const text = explain(error, detail.id);
+      setMessage(done ? `${done}개를 올린 뒤 멈췄습니다. ${text}` : text);
+    } finally { setBusy(false); setProgress(''); }
   }
 
   async function removeFile(index: number) {
     if (!detail || busy) return;
-    if (!window.confirm(`"${detail.files[index]?.name}" 파일을 이 곡의 PPT에서 뺄까요?`)) return;
+    const name = detail.files[index]?.name ?? '';
+    if (!await confirm({ title: '이 PPT를 뺄까요?', message: `${name}\n이 곡의 PPT 목록에서 빠집니다.`, confirmLabel: '빼기', tone: 'danger' })) return;
     setBusy(true); setProgress('PPT를 빼는 중입니다…'); setMessage('');
     try {
-      const body = await api(`/api/songs/${detail.id}/ppt?index=${index}`, { method: 'DELETE' });
+      // 이름도 함께 보내, 그사이 다른 관리자가 목록을 바꿨으면 엉뚱한 파일이 빠지지 않고 멈춘다.
+      const body = await api(`/api/songs/${detail.id}/ppt?index=${index}&name=${encodeURIComponent(name)}`, { method: 'DELETE' });
       applyFiles(detail.id, body.files); setMessage('PPT를 뺐습니다.');
-    } catch (error) { setMessage((error as Error).message); }
+    } catch (error) { setMessage(explain(error, detail.id)); }
     finally { setBusy(false); setProgress(''); }
   }
+
+  // 파일을 끌어다 놓아도 올라간다. 자식 요소를 지날 때마다 enter·leave가 오가므로 깊이를 세어 깜빡임을 막는다.
+  const droppable = !!detail?.canUpload && !busy;
+  const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer.types).includes('Files');
+  const drop = {
+    onDragEnter: (event: DragEvent) => { if (!droppable || !hasFiles(event)) return; event.preventDefault(); dragDepth.current++; setDragging(true); },
+    onDragOver: (event: DragEvent) => { if (!droppable || !hasFiles(event)) return; event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; },
+    onDragLeave: () => { if (!dragging) return; dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDragging(false); },
+    onDrop: (event: DragEvent) => { if (!hasFiles(event)) return; event.preventDefault(); dragDepth.current = 0; setDragging(false); if (droppable) void upload(Array.from(event.dataTransfer.files)); },
+  };
 
   async function logout() {
     if (!client || busy) return;
@@ -190,10 +221,10 @@ export default function SongsWorkspace() {
     ...(openId ? [{ id: 'detail', label: '곡 상세', active: true, onSelect: () => {}, sections: [] }] : []),
   ];
 
-  return <AdminShell active="worship" intro={intro} authenticated={allowed} onLogout={allowed ? logout : undefined} busy={busy} pages={tabs}>
+  return <><AdminShell active="worship" intro={intro} authenticated={allowed} onLogout={allowed ? logout : undefined} busy={busy} pages={tabs}>
     <main id="admin-content" aria-labelledby="songs-heading" tabIndex={-1} className={`${page.page} ${ui.surface}`}>
-      {allowed ? <><StatusMessage toast message={message} className={`${page.message} ${ui.feedback}`} onDone={() => setMessage('')} /><StatusMessage persist message={progress} /></> : null}
-      {!allowed ? <ReauthPanel message={message} onRetry={() => { setMessage('로그인 상태를 확인하고 있습니다…'); setReload(n => n + 1); }} /> : openId ? <section className={styles.detail} aria-labelledby="song-title" aria-busy={!detail}>
+      {allowed ? <><StatusMessage toast message={message} className={`${page.message} ${ui.feedback}`} onDone={() => setMessage('')} /><StatusMessage persist message={progress || (dragging ? 'PPT를 여기에 놓으면 올라갑니다' : '')} /></> : null}
+      {!allowed ? <ReauthPanel message={message} onRetry={() => { setMessage('로그인 상태를 확인하고 있습니다…'); setReload(n => n + 1); }} /> : openId ? <section className={`${styles.detail} ${dragging ? styles.dropping : ''}`} aria-labelledby="song-title" aria-busy={!detail} {...drop}>
         <div className={styles.sheetPane}>
           {detail ? <SheetViewer key={detail.id} sheets={detail.sheets} title={detail.title} /> : <div className={`${styles.skeleton} ${styles.sheetSkeleton}`} role="status" aria-label="악보를 불러오는 중" />}
         </div>
@@ -213,14 +244,13 @@ export default function SongsWorkspace() {
                     <button type="button" className={`${btn.btn} ${btn.primary} ${styles.download}`} disabled={busy} onClick={() => void download(index)} title={`${file.name} 다운로드`}><span>{file.name}</span><AdminIcon name="download" size={18} /></button>
                     {detail.canUpload ? <button type="button" className={styles.removeFile} disabled={busy} aria-label={`${file.name} 빼기`} title="PPT 빼기" onClick={() => void removeFile(index)}><AdminIcon name="remove" size={12} /></button> : null}
                   </span>)}</span>
-                  : <span className={styles.none}>없음</span>}
+                  : detail.canUpload ? null : <span className={styles.none}>없음</span>}
                 {detail.canUpload ? <>
-                  <input ref={fileInput} type="file" hidden accept=".ppt,.pptx,.pps,.ppsx" onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void upload(file); }} />
-                  <button type="button" className={`${btn.btn} ${btn.ghost} ${styles.addPpt}`} disabled={busy} aria-label="PPT 올리기" onClick={() => fileInput.current?.click()}><AdminIcon name="upload" size={16} /><span>올리기</span></button>
+                  <input ref={fileInput} type="file" hidden multiple accept=".ppt,.pptx,.pps,.ppsx" onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void upload(files); }} />
+                  <button type="button" className={`${btn.btn} ${btn.ghost} ${styles.addPpt} ${detail.files.length ? '' : styles.addAlone}`} disabled={busy} aria-label="PPT 올리기" title="PPT 올리기 (여러 개 선택하거나 끌어다 놓을 수 있습니다)" onClick={() => fileInput.current?.click()}><AdminIcon name="upload" size={16} /><span>올리기</span></button>
                 </> : null}
               </span>
-              : song && !song.pptCount ? <span className={styles.none}>없음</span>
-              : <span className={styles.downloads}>{Array.from({ length: song?.pptCount ?? 1 }, (_, i) => <span key={i} className={`${styles.skeleton} ${styles.buttonSkeleton}`} aria-hidden="true" />)}</span>}</dd>
+              : <span className={styles.downloads}>{Array.from({ length: song?.pptCount || 1 }, (_, i) => <span key={i} className={`${styles.skeleton} ${styles.buttonSkeleton}`} aria-hidden="true" />)}</span>}</dd>
           </dl>
           <h3 className={styles.lyricsHeading}>가사</h3>
           {detail
@@ -248,5 +278,5 @@ export default function SongsWorkspace() {
         </>}
       </section>}
     </main>
-  </AdminShell>;
+  </AdminShell>{confirmDialog}</>;
 }

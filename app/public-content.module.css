@@ -72,3 +72,11 @@
   .calendar button[data-has] span { width: 6px; height: 6px; padding: 0; border-radius: 50%; background: #c08a2a; color: #2f2720; }
   .monthBar h2 { font-size: 19px; min-width: 0; }
 }
+
+/* 교회 일정 페이지의 고정 안내(일정이 없어도 첫 화면에 보이는 내용) */
+.eventGuide { margin-top: 48px; padding-top: 28px; border-top: 1px solid #9f8d70; }
+.eventGuide h2 { margin: 0 0 10px; font-family: var(--font-public-serif), serif; font-size: 20px; font-weight: 500; letter-spacing: -.02em; color: #2f2720; }
+.eventGuide > p { margin: 0 0 16px; font-size: 14px; line-height: 1.7; color: #6e6254; }
+.eventGuide ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 24px; margin: 0; padding: 0; list-style: none; }
+.eventGuide li { padding: 14px 0; border-bottom: 1px solid #e1d8c6; font-size: 13px; line-height: 1.6; color: #6e6254; }
+.eventGuide li a { display: block; margin-bottom: 2px; font-size: 15px; color: #2f2720; text-decoration: underline; text-underline-offset: 4px; }
