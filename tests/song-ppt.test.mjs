@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkSongPpt, cleanPptName, isUploadPath, looksLikePpt, pptContentType, pptExtension, SONG_PPT_MAX_BYTES } from '../lib/song-ppt.mjs';
-import { addSongFile, removeSongFile, songUploadsEnabled } from '../lib/notion-songs.ts';
+import { checkSongPpt, cleanPptName, isUploadPath, looksLikePpt, pptContentType, pptExtension, purgeStaleUploads, SONG_PPT_MAX_BYTES } from '../lib/song-ppt.mjs';
+import { addSongFile, removeSongFile, SongConflict, songUploadsEnabled } from '../lib/notion-songs.ts';
 
 test('PPT 파일 검사: 확장자·빈 파일·5MB 초과를 막는다', () => {
   assert.equal(checkSongPpt({ name: '주님의 은혜.pptx', size: 2_000_000 }), null);
@@ -38,7 +38,7 @@ function fakeNotion(initial) {
     const json = body => new Response(JSON.stringify(body), { status: 200 });
     if (method === 'GET' && path.startsWith('/pages/')) return json({ id: 'p', url: 'u', parent, properties: { PPT: { type: 'files', files: state.files } } });
     if (method === 'POST' && path === '/file_uploads') { state.uploads++; return json({ id: 'upload-1' }); }
-    if (method === 'POST' && path === '/file_uploads/upload-1/send') return json({ status: 'uploaded' });
+    if (method === 'POST' && path === '/file_uploads/upload-1/send') { state.onSend?.(); return json({ status: 'uploaded' }); }
     if (method === 'PATCH' && path.startsWith('/pages/')) {
       const sent = JSON.parse(init.body).properties.PPT.files;
       state.files = state.drop ? sent.slice(1) : sent.map(f => f.type === 'file_upload' ? { name: f.name, type: 'file', file: { url: 'https://s3/new' } } : f);
@@ -87,4 +87,55 @@ test('쓰기 토큰이 없으면 올리기 기능이 꺼져 있다', async () =>
   assert.equal(songUploadsEnabled(), false);
   fakeNotion([]);
   await assert.rejects(() => addSongFile(PAGE, 'a.pptx', Uint8Array.from([0x50, 0x4b, 3, 4])), /NOTION_WRITE_TOKEN/);
+});
+
+test('다른 관리자가 먼저 바꿨으면 올리기 전에 멈추고 노션의 지금 목록을 알려 준다', async () => {
+  process.env.NOTION_TOKEN = 'read-token'; process.env.NOTION_WRITE_TOKEN = 'write-token';
+  const state = fakeNotion([hosted('a.pptx'), hosted('새로생김.pptx')]);
+  await assert.rejects(() => addSongFile(PAGE, 'b.pptx', Uint8Array.from([0x50, 0x4b, 3, 4]), ['a.pptx']), error => {
+    assert.ok(error instanceof SongConflict);
+    assert.deepEqual(error.files, ['a.pptx', '새로생김.pptx']);
+    return true;
+  });
+  assert.equal(state.uploads, 0, '충돌이면 노션에 파일을 만들지 않는다');
+  assert.equal(state.calls.filter(c => c.method === 'PATCH').length, 0);
+});
+
+test('파일을 보내는 사이에 목록이 바뀌어도 붙이기 직전에 다시 확인해 덮어쓰지 않는다', async () => {
+  process.env.NOTION_TOKEN = 'read-token'; process.env.NOTION_WRITE_TOKEN = 'write-token';
+  const state = fakeNotion([hosted('a.pptx')]);
+  state.onSend = () => { state.files = [hosted('a.pptx'), hosted('끼어든것.pptx')]; };
+  await assert.rejects(() => addSongFile(PAGE, 'b.pptx', Uint8Array.from([0x50, 0x4b, 3, 4]), ['a.pptx']), SongConflict);
+  assert.equal(state.calls.filter(c => c.method === 'PATCH').length, 0, '남의 변경을 덮어쓰는 저장은 하지 않는다');
+  assert.deepEqual(state.files.map(f => f.name), ['a.pptx', '끼어든것.pptx']);
+});
+
+test('목록이 그대로면 known을 함께 보내도 올라간다', async () => {
+  process.env.NOTION_TOKEN = 'read-token'; process.env.NOTION_WRITE_TOKEN = 'write-token';
+  fakeNotion([hosted('a.pptx')]);
+  assert.deepEqual(await addSongFile(PAGE, 'b.pptx', Uint8Array.from([0x50, 0x4b, 3, 4]), ['a.pptx']), ['a.pptx', 'b.pptx']);
+});
+
+test('빼기: 누른 자리에 다른 파일이 와 있으면 엉뚱한 파일을 빼지 않고 멈춘다', async () => {
+  process.env.NOTION_TOKEN = 'read-token'; process.env.NOTION_WRITE_TOKEN = 'write-token';
+  const state = fakeNotion([hosted('새것.pptx'), hosted('a.pptx')]);
+  await assert.rejects(() => removeSongFile(PAGE, 0, 'a.pptx'), error => error instanceof SongConflict && error.files.join() === '새것.pptx,a.pptx');
+  assert.equal(state.calls.filter(c => c.method === 'PATCH').length, 0);
+  assert.deepEqual(await removeSongFile(PAGE, 1, 'a.pptx'), ['새것.pptx']);
+});
+
+test('임시 파일 정리: 하루 넘은 것만 지우고, 보관소 오류는 올리기를 막지 않는다', async () => {
+  const now = Date.parse('2026-11-30T12:00:00Z'), removed = [];
+  const storage = {
+    list: async () => ({ data: [
+      { name: 'old-1.pptx', created_at: '2026-11-28T12:00:00Z' },
+      { name: 'fresh.pptx', created_at: '2026-11-30T11:00:00Z' },
+      { name: 'old-2.pptx', created_at: '2026-11-29T11:59:00Z' },
+      { name: 'no-date.pptx', created_at: null },
+    ] }),
+    remove: async names => { removed.push(...names); },
+  };
+  assert.equal(await purgeStaleUploads(storage, now), 2);
+  assert.deepEqual(removed, ['old-1.pptx', 'old-2.pptx']);
+  assert.equal(await purgeStaleUploads({ list: async () => { throw new Error('down'); }, remove: async () => {} }, now), 0);
 });

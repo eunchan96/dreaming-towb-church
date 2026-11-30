@@ -32,6 +32,9 @@
 | `SUPABASE_SERVICE_ROLE_KEY` | 서버 전용(공개 변수로 옮기지 않는다) |
 | `ADMIN_INVITER_USER_IDS` | 관리자 초대 권한이 있는 계정 |
 | `NOTION_TOKEN` | 곡 목록 읽기 |
+| `NOTION_WRITE_TOKEN` | 곡 PPT 올리기·빼기. 곡 DB에만 연결한 쓰기용 통합(콘텐츠 읽기·업데이트)의 토큰. 없으면 올리기 버튼이 숨겨진다. 읽기용 `NOTION_TOKEN`과 일부러 따로 둔다 |
+
+곡 PPT는 브라우저가 Supabase의 비공개 버킷 `song-uploads`(파일당 5MiB, 마이그레이션 `20261130100000_song_upload_bucket.sql`)에 잠깐 맡기면 서버가 노션으로 옮기고 바로 지운다. 노션 무료 워크스페이스는 파일당 5MiB까지라 그보다 큰 PPT는 올릴 수 없다. 올리는 도중 끊겨 남은 임시 파일은 다음 올리기 때 하루가 지난 것부터 자동으로 지운다.
 
 ## 3. 계정과 권한
 
