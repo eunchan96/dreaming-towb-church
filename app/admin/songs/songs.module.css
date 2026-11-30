@@ -62,12 +62,14 @@
 .downloads .download.download { display: inline-flex; align-items: center; gap: 10px; width: auto; max-width: 100%; min-height: 44px; padding: 0 14px; border-radius: 8px !important; text-align: left; }
 .download span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .download svg { flex: none; }
-.pptBlock { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 100%; }
-.fileItem { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; }
-.removeFile.removeFile { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; margin: 0; padding: 0 !important; border: 0 !important; background: transparent !important; color: #776850; cursor: pointer; border-radius: 8px; }
-.removeFile:hover:not(:disabled) { color: #9b2c2c; background: #f6f0e2 !important; }
+.pptBlock { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; max-width: 100%; }
+.fileItem { position: relative; display: inline-flex; max-width: 100%; min-width: 0; margin: 6px 6px 0 0; }
+/* 빼기(×): 파일 칸 우상단 모서리에 작게 걸어 두어 실수로 누르기 어렵게 한다 */
+.removeFile.removeFile { position: absolute; top: -7px; right: -7px; z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0 !important; border: 1px solid #d7cebe !important; border-radius: 50% !important; background: #fff !important; color: #776850; box-shadow: 0 1px 3px rgba(47, 39, 32, .18); cursor: pointer; }
+.removeFile:hover:not(:disabled) { color: #fff; border-color: #9b2c2c !important; background: #9b2c2c !important; }
 .removeFile:focus-visible { outline: 2px solid #8d6d2f; outline-offset: 2px; }
-.addPpt.addPpt { display: inline-flex; align-items: center; gap: 8px; width: auto; min-height: 44px; }
+.removeFile:disabled { opacity: .5; cursor: default; }
+.addPpt.addPpt { display: inline-flex; align-items: center; gap: 6px; width: auto; min-height: 44px; padding: 0 12px; }
 
 .lyricsHeading { margin: 6px 0 0; padding-top: 16px; border-top: 1px solid #e3dac8; font-size: 15px; color: #5d4930; }
 .lyrics { margin: 0; white-space: pre-wrap; line-height: 1.85; font-size: 15px; color: #2f2720; overflow-wrap: anywhere; }

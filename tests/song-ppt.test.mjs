@@ -9,7 +9,7 @@ test('PPT 파일 검사: 확장자·빈 파일·5MB 초과를 막는다', () => 
   assert.match(checkSongPpt({ name: '악보.pdf', size: 10 }), /PPT 파일/);
   assert.match(checkSongPpt({ name: 'a.pptx', size: 0 }), /빈 파일/);
   assert.equal(checkSongPpt({ name: 'a.pptx', size: SONG_PPT_MAX_BYTES }), null);
-  assert.match(checkSongPpt({ name: 'a.pptx', size: SONG_PPT_MAX_BYTES + 1 }), /5MB를 넘어/);
+  assert.match(checkSongPpt({ name: 'a.pptx', size: SONG_PPT_MAX_BYTES + 1 }), /5MB 이하/);
   assert.equal(pptExtension('x.ppsx'), 'ppsx');
   assert.equal(pptContentType('x.pptx'), 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
   assert.equal(pptContentType('x.zip'), '');

@@ -56,7 +56,7 @@ export default function SongsWorkspace() {
   const [query, setQuery] = useState(''), [initial, setInitial] = useState(''), [pptOnly, setPptOnly] = useState(false), [pageNo, setPageNo] = useState(1);
   // 열어 둔 곡은 주소(?song=…)에 둔다: 뒤로가기는 곡 목록으로, 새로고침·링크 공유는 같은 곡으로 돌아온다.
   const [openId, setOpenId] = useUrlParam('song'), [loaded, setLoaded] = useState<(SongDetail & { canUpload?: boolean }) | null>(null);
-  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState('');
   const listScroll = useRef(0), wasOpen = useRef(false), fileInput = useRef<HTMLInputElement>(null);
 
   const api = useCallback(async (path: string, init?: { method: string; body?: unknown }) => {
@@ -147,7 +147,7 @@ export default function SongsWorkspace() {
     if (!detail || !client || busy) return;
     const problem = checkSongPpt(file);
     if (problem) { setMessage(problem); return; }
-    setBusy(true); setUploading(true); setMessage('');
+    setBusy(true); setProgress('PPT를 올리는 중입니다…'); setMessage('');
     try {
       const path = `${crypto.randomUUID()}.${pptExtension(file.name)}`;
       const stored = await client.storage.from(SONG_UPLOAD_BUCKET).upload(path, file, { contentType: pptContentType(file.name), upsert: false });
@@ -155,18 +155,18 @@ export default function SongsWorkspace() {
       const body = await api(`/api/songs/${detail.id}/ppt`, { method: 'POST', body: { path, name: file.name } });
       applyFiles(detail.id, body.files); setMessage('PPT를 올렸습니다.');
     } catch (error) { setMessage((error as Error).message === 'login' ? '로그인이 종료되었습니다. 같은 계정으로 다시 로그인해 주세요.' : (error as Error).message); }
-    finally { setBusy(false); setUploading(false); }
+    finally { setBusy(false); setProgress(''); }
   }
 
   async function removeFile(index: number) {
     if (!detail || busy) return;
     if (!window.confirm(`"${detail.files[index]?.name}" 파일을 이 곡의 PPT에서 뺄까요?`)) return;
-    setBusy(true); setMessage('');
+    setBusy(true); setProgress('PPT를 빼는 중입니다…'); setMessage('');
     try {
       const body = await api(`/api/songs/${detail.id}/ppt?index=${index}`, { method: 'DELETE' });
       applyFiles(detail.id, body.files); setMessage('PPT를 뺐습니다.');
     } catch (error) { setMessage((error as Error).message); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setProgress(''); }
   }
 
   async function logout() {
@@ -192,7 +192,7 @@ export default function SongsWorkspace() {
 
   return <AdminShell active="worship" intro={intro} authenticated={allowed} onLogout={allowed ? logout : undefined} busy={busy} pages={tabs}>
     <main id="admin-content" aria-labelledby="songs-heading" tabIndex={-1} className={`${page.page} ${ui.surface}`}>
-      {allowed ? <StatusMessage message={message} className={`${page.message} ${ui.feedback}`} onDone={() => setMessage('')} /> : null}
+      {allowed ? <><StatusMessage toast message={message} className={`${page.message} ${ui.feedback}`} onDone={() => setMessage('')} /><StatusMessage persist message={progress} /></> : null}
       {!allowed ? <ReauthPanel message={message} onRetry={() => { setMessage('로그인 상태를 확인하고 있습니다…'); setReload(n => n + 1); }} /> : openId ? <section className={styles.detail} aria-labelledby="song-title" aria-busy={!detail}>
         <div className={styles.sheetPane}>
           {detail ? <SheetViewer key={detail.id} sheets={detail.sheets} title={detail.title} /> : <div className={`${styles.skeleton} ${styles.sheetSkeleton}`} role="status" aria-label="악보를 불러오는 중" />}
@@ -211,12 +211,12 @@ export default function SongsWorkspace() {
                 {detail.files.length
                   ? <span className={styles.downloads}>{detail.files.map((file, index) => <span key={index} className={styles.fileItem}>
                     <button type="button" className={`${btn.btn} ${btn.primary} ${styles.download}`} disabled={busy} onClick={() => void download(index)} title={`${file.name} 다운로드`}><span>{file.name}</span><AdminIcon name="download" size={18} /></button>
-                    {detail.canUpload ? <button type="button" className={styles.removeFile} disabled={busy} aria-label={`${file.name} 빼기`} title="PPT 빼기" onClick={() => void removeFile(index)}><AdminIcon name="remove" size={16} /></button> : null}
+                    {detail.canUpload ? <button type="button" className={styles.removeFile} disabled={busy} aria-label={`${file.name} 빼기`} title="PPT 빼기" onClick={() => void removeFile(index)}><AdminIcon name="remove" size={12} /></button> : null}
                   </span>)}</span>
                   : <span className={styles.none}>없음</span>}
                 {detail.canUpload ? <>
                   <input ref={fileInput} type="file" hidden accept=".ppt,.pptx,.pps,.ppsx" onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void upload(file); }} />
-                  <button type="button" className={`${btn.btn} ${btn.ghost} ${styles.addPpt}`} disabled={busy} onClick={() => fileInput.current?.click()}><AdminIcon name="upload" size={16} /><span>{uploading ? '올리는 중…' : 'PPT 올리기'}</span></button>
+                  <button type="button" className={`${btn.btn} ${btn.ghost} ${styles.addPpt}`} disabled={busy} aria-label="PPT 올리기" onClick={() => fileInput.current?.click()}><AdminIcon name="upload" size={16} /><span>올리기</span></button>
                 </> : null}
               </span>
               : song && !song.pptCount ? <span className={styles.none}>없음</span>

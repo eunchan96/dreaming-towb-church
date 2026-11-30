@@ -34,7 +34,7 @@ export async function POST(request: Request, { params }: RouteContext<'/api/song
   try {
     const { data, error } = await storage.download(body.path);
     if (error || !data) return reply('올려 둔 파일을 찾지 못했습니다. 다시 시도해 주세요.', 404);
-    if (data.size > SONG_PPT_MAX_BYTES) return reply('PPT가 5MB를 넘어 노션에 올릴 수 없습니다. 파일을 줄여서 다시 올려 주세요.', 413);
+    if (data.size > SONG_PPT_MAX_BYTES) return reply('5MB 이하 PPT만 올릴 수 있습니다.', 413);
     const bytes = new Uint8Array(await data.arrayBuffer());
     if (!looksLikePpt(name, bytes)) return reply('PPT 파일이 아닌 것 같습니다. 파일을 확인해 주세요.', 400);
     return Response.json({ files: await addSongFile(id, name, bytes) }, { status: 201, headers: noStore });
