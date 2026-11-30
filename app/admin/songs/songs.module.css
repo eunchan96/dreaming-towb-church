@@ -42,6 +42,8 @@
 
 /* 곡 상세: 왼쪽 악보(너무 크지 않게), 오른쪽 정보 */
 .detail { display: grid; grid-template-columns: minmax(0, 460px) minmax(300px, 1fr); gap: 36px; align-items: start; padding-top: 4px; }
+/* PPT 파일을 끌어다 놓는 중: 화면 전체가 놓을 자리임을 알린다 */
+.dropping { outline: 2px dashed #8d6d2f; outline-offset: 10px; border-radius: 12px; background: #f6f0e2; }
 .sheetPane { min-width: 0; }
 .infoPane { min-width: 0; display: grid; gap: 14px; align-content: start; }
 .titleRow { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
@@ -66,10 +68,14 @@
 .fileItem { position: relative; display: inline-flex; max-width: 100%; min-width: 0; margin: 6px 6px 0 0; }
 /* 빼기(×): 파일 칸 우상단 모서리에 작게 걸어 두어 실수로 누르기 어렵게 한다 */
 .removeFile.removeFile { position: absolute; top: -7px; right: -7px; z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0 !important; border: 1px solid #d7cebe !important; border-radius: 50% !important; background: #fff !important; color: #776850; box-shadow: 0 1px 3px rgba(47, 39, 32, .18); cursor: pointer; }
+/* 눈에 보이는 크기는 그대로 두고, 손가락이 닿는 영역만 넓힌다 */
+.removeFile::after { content: ''; position: absolute; inset: -9px; }
 .removeFile:hover:not(:disabled) { color: #fff; border-color: #9b2c2c !important; background: #9b2c2c !important; }
 .removeFile:focus-visible { outline: 2px solid #8d6d2f; outline-offset: 2px; }
 .removeFile:disabled { opacity: .5; cursor: default; }
 .addPpt.addPpt { display: inline-flex; align-items: center; gap: 6px; width: auto; min-height: 44px; padding: 0 12px; }
+/* PPT가 없어 버튼만 있을 때는 왼쪽 글자(코드·템포 값)와 줄이 맞도록 안쪽 여백만큼 당긴다 */
+.addPpt.addAlone { margin-left: -12px; }
 
 .lyricsHeading { margin: 6px 0 0; padding-top: 16px; border-top: 1px solid #e3dac8; font-size: 15px; color: #5d4930; }
 .lyrics { margin: 0; white-space: pre-wrap; line-height: 1.85; font-size: 15px; color: #2f2720; overflow-wrap: anywhere; }

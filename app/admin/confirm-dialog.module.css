@@ -17,5 +17,10 @@
 .confirm:hover { background: #46392e; }
 .danger { border-color: #b3382c; background: #b3382c; }
 .danger:hover { background: #962d23; }
+.field { display: grid; gap: 6px; margin-top: 16px; font-size: 13px; color: #6b5d4b; }
+.field input { width: 100%; min-height: 44px; margin: 0; padding: 10px 12px; border: 1px solid #d7cebe; border-radius: 9px; background: #fbf9f3; color: #2f2720; font: inherit; font-size: 15px; box-sizing: border-box; }
+.field input:focus-visible { outline: 2px solid #8d6d2f; outline-offset: 1px; }
+.confirm:disabled { opacity: .45; cursor: default; }
+
 .actions button:focus-visible { outline: 2px solid #8d6d2f; outline-offset: 2px; }
 @media (max-width: 480px) { .body { padding: 22px 20px 16px; } .actions button { flex: 1; } }

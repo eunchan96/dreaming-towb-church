@@ -169,22 +169,46 @@ async function savePpt(id: string, files: (KeptFile | NewFile)[]) {
   if (saved !== files.length) throw new SongsUnavailable('노션에 저장된 PPT 개수가 맞지 않습니다. 노션 곡 페이지의 PPT를 확인해 주세요.');
 }
 
-/** 곡에 PPT 한 개를 더한다: 노션에 파일을 만들고 보낸 뒤 PPT 속성에 붙인다. 이름은 호출하는 쪽에서 정리해 넘긴다. */
-export async function addSongFile(id: string, name: string, bytes: Uint8Array): Promise<string[]> {
-  const existing = (await songPage(id)).properties['PPT']?.files ?? [];
+/**
+ * 화면이 본 PPT 목록(known)과 노션의 지금 목록이 다르면, 다른 관리자가 먼저 바꾼 것이다. 덮어쓰지 않고 멈추며,
+ * files에 노션의 지금 목록을 담아 화면이 그것으로 맞추게 한다.
+ */
+export class SongConflict extends SongsUnavailable {
+  files: string[];
+  constructor(files: string[]) {
+    super('다른 관리자가 이 곡의 PPT를 먼저 바꿨습니다. 최신 목록으로 새로 고쳤으니 확인한 뒤 다시 시도해 주세요.');
+    this.files = files;
+  }
+}
+const sameNames = (a: string[], b: string[]) => a.length === b.length && a.every((name, i) => name === b[i]);
+
+async function currentFiles(id: string, known?: string[]): Promise<NotionFile[]> {
+  const files = (await songPage(id)).properties['PPT']?.files ?? [];
+  if (known && !sameNames(known, files.map(file => file.name))) throw new SongConflict(files.map(file => file.name));
+  return files;
+}
+
+/**
+ * 곡에 PPT 한 개를 더한다: 노션에 파일을 만들고 보낸 뒤 PPT 속성에 붙인다. 이름은 호출하는 쪽에서 정리해 넘긴다.
+ * known은 화면이 보고 있던 PPT 이름 목록이다. 그사이 목록이 바뀌었으면 SongConflict로 멈춘다(파일을 보내기 전과 붙이기 직전, 두 번 확인).
+ */
+export async function addSongFile(id: string, name: string, bytes: Uint8Array, known?: string[]): Promise<string[]> {
+  await currentFiles(id, known);
   const contentType = pptContentType(name);
   const upload = await notion<{ id: string }>('/file_uploads', { method: 'POST', body: JSON.stringify({ filename: name, content_type: contentType }) }, true);
   const form = new FormData();
   form.append('file', new Blob([bytes as BlobPart], { type: contentType }), name);
   await notion(`/file_uploads/${upload.id}/send`, { method: 'POST', body: form }, true);
+  const existing = await currentFiles(id, known);
   await savePpt(id, [...existing.map(keep), { name, type: 'file_upload', file_upload: { id: upload.id } }]);
   return [...existing.map(file => file.name), name];
 }
 
-/** 곡의 PPT 중 index번째를 목록에서 뺀다. 없으면 null, 있으면 남은 파일 이름들. */
-export async function removeSongFile(id: string, index: number): Promise<string[] | null> {
-  const existing = (await songPage(id)).properties['PPT']?.files ?? [];
+/** 곡의 PPT 중 index번째를 목록에서 뺀다. 없으면 null, 있으면 남은 파일 이름들. name은 화면이 누른 파일 이름이고, 그 자리에 다른 파일이 와 있으면 SongConflict. */
+export async function removeSongFile(id: string, index: number, name?: string): Promise<string[] | null> {
+  const existing = await currentFiles(id);
   if (!Number.isInteger(index) || index < 0 || index >= existing.length) return null;
+  if (name !== undefined && existing[index].name !== name) throw new SongConflict(existing.map(file => file.name));
   const rest = existing.filter((_, i) => i !== index);
   await savePpt(id, rest.map(keep));
   return rest.map(file => file.name);
