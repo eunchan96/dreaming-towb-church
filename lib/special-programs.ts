@@ -1,7 +1,7 @@
 /** 특별 순서지: 주간 주보에 없는 구성(1부·2부, 서약문 박스 등)을 웹으로 보여 주기 위한 내용 형식과 검사. DB에는 JSON으로 저장한다. */
 export type ProgramTone = "orange" | "gold" | "yellow" | "olive" | "green" | "lime";
 /** bold: 가운데 내용(성경 본문·설교 제목 등)을 굵게 */
-export type ProgramRow = { name: string; what?: string; who: string; org?: string; bold?: boolean };
+export type ProgramRow = { name: string; what?: string; who: string; /** 담당이 둘일 때 둘째 줄 */ who2?: string; org?: string; bold?: boolean };
 export type ProgramBlock =
   | { type: "title"; text: string }
   | { type: "band"; title: string; tone: ProgramTone; lead?: string }
@@ -27,7 +27,7 @@ const optionalText = (value: unknown, max = 2000) => value === undefined || text
 const tone = (value: unknown): value is ProgramTone => typeof value === "string" && tones.has(value as ProgramTone);
 const list = <T,>(value: unknown, item: (entry: unknown) => entry is T, max = 200): value is T[] => Array.isArray(value) && value.length <= max && value.every(item);
 const pair = (entry: unknown): entry is [string, string] => Array.isArray(entry) && entry.length === 2 && text(entry[0], 200) && text(entry[1], 400);
-const row = (entry: unknown): entry is ProgramRow => isObject(entry) && text(entry.name, 60) && optionalText(entry.what, 200) && text(entry.who, 100) && optionalText(entry.org, 100) && (entry.bold === undefined || typeof entry.bold === "boolean");
+const row = (entry: unknown): entry is ProgramRow => isObject(entry) && text(entry.name, 60) && optionalText(entry.what, 200) && text(entry.who, 100) && optionalText(entry.who2, 100) && optionalText(entry.org, 100) && (entry.bold === undefined || typeof entry.bold === "boolean");
 
 function block(entry: unknown): entry is ProgramBlock {
   if (!isObject(entry)) return false;
