@@ -6,7 +6,7 @@ import { parseProgramContent, validProgramSlug } from "@/lib/special-programs";
 import PublicShell from "../../../public-shell";
 import NewsNavigation from "../../../news-navigation";
 import site from "../../../public-site.module.css";
-import SpecialReader from "../special-reader";
+import PublicBulletins from "../../public-bulletins";
 import DraftPreview from "../draft-preview";
 
 export const instant = false;
@@ -39,9 +39,6 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
     <NewsNavigation />
     <div className={site.newsBody}><DraftPreview slug={slug} /></div>
   </main></PublicShell>;
-  return <PublicShell><main id="public-content" tabIndex={-1} className={site.subpage}>
-    <header className={site.pageHeading}><p className={site.eyebrow}>SPECIAL PROGRAM</p><h1>{program.title}</h1><p>{program.service_date.replaceAll("-", ". ")} 순서지를 웹과 인쇄 모양으로 볼 수 있습니다.</p></header>
-    <NewsNavigation />
-    <div className={site.newsBody}><SpecialReader slug={program.slug} title={program.title} content={program.content} hasPdf={!!program.pdf_path} /></div>
-  </main></PublicShell>;
+  // 공개된 순서지는 다른 주보와 같은 화면에서 보여 준다(← →로 이어 본다).
+  return <PublicShell><PublicBulletins key={program.slug} initialSlug={program.slug} /></PublicShell>;
 }
