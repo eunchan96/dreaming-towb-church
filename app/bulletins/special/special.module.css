@@ -34,12 +34,6 @@
 .printNote { margin: 0; font-size: 13px; color: #8a7e70; text-align: center; }
 .download { display: inline-flex; align-items: center; min-height: 40px; padding: 0 4px; border-bottom: 1px solid #b9a77f; color: #4a3f33; font-size: 15px; text-decoration: none; }
 .download:hover { color: #8d6d2f; border-bottom-color: #8d6d2f; }
-.links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin: 0 0 18px; font-size: 14px; color: #6b5a42; }
-.links span { font-weight: 600; color: #8d6d2f; }
-.links ul { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; }
-.links a { color: #3d342b; text-decoration: none; border-bottom: 1px solid #b9a77f; }
-.links a:hover { color: #8d6d2f; border-bottom-color: #8d6d2f; }
-.links small { margin-left: 8px; font-size: 12px; color: #8a7e70; }
 .draftNote { margin: 0 0 24px; padding: 10px 14px; border-radius: 8px; background: #fbf3dc; color: #6b5a42; font-size: 14px; text-align: center; }
 .paper[data-plain] { max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
 /* 순서 줄: 일어서는 표시(↑) 칸이 없으므로 순서 이름이 왼쪽 끝에서 시작한다(주보의 4칸 배치를 3칸으로). */

@@ -3,8 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 import { PDFDocument } from "pdf-lib";
 import { randomUUID } from "node:crypto";
 
-// 특별 순서지: 주보 화면의 바로가기 → 웹 미리보기 → 인쇄 미리보기(PDF). 초안은 어디서도 보이지 않는다. (시험용 가짜 내용만 쓴다)
-test("공개된 특별 순서지는 웹·인쇄 미리보기로 보이고, 초안은 보이지 않는다", async ({ page, request }) => {
+// 특별 순서지: 공개 화면에서는 다른 주보와 이어 보고(← →, 홈), 초안은 어디서도 보이지 않는다. (시험용 가짜 내용만 쓴다)
+test("공개된 특별 순서지는 다른 주보처럼 이어 보이고, 초안은 보이지 않는다", async ({ page, request }) => {
   const admin = createClient("http://127.0.0.1:54321", process.env.LOCAL_SUPABASE_SERVICE_KEY!, { auth: { persistSession: false } });
   const stamp = randomUUID().slice(0, 8), open = `e2e-open-${stamp}`, hidden = `e2e-hidden-${stamp}`;
   const content = {
@@ -26,6 +26,7 @@ test("공개된 특별 순서지는 웹·인쇄 미리보기로 보이고, 초�
   if (user.error) throw user.error;
   const pdf = await PDFDocument.create(); pdf.addPage([595, 842]);
   const bytes = await pdf.save();
+  const bulletinIds: string[] = [];
   try {
     const member = await admin.from("church_editors").insert({ user_id: user.data.user.id });
     if (member.error) throw member.error;
@@ -39,35 +40,60 @@ test("공개된 특별 순서지는 웹·인쇄 미리보기로 보이고, 초�
       if (uploaded.error) throw uploaded.error;
     }
 
-    // 주보 화면에는 공개된 것만 바로가기로 보인다.
+    // 공개 주보 화면: 특별 순서지는 따로 빼지 않고 다른 주보와 이어 본다. 같은 날이면 주일 주보가 먼저.
+    const sunday = randomUUID(), before = randomUUID();
+    bulletinIds.push(sunday, before);
+    for (const [id, date, issue] of [[sunday, "2099-01-03", 902], [before, "2098-12-27", 901]] as const) {
+      const created = await admin.from("bulletins").insert({ id, service_date: date, issue_number: issue });
+      if (created.error) throw created.error;
+      const item = await admin.from("bulletin_items").insert({ id: randomUUID(), bulletin_id: id, position: 0, title: "좋은 소식 · 광고", body: `${issue}호 소식입니다.`, kind: "text", content: {} });
+      if (item.error) throw item.error;
+      const published = await admin.from("bulletins").update({ status: "published" }).eq("id", id);
+      if (published.error) throw published.error;
+    }
     await page.goto("/bulletins");
-    const links = page.getByRole("navigation", { name: "특별 순서지" });
-    await expect(links.getByRole("link", { name: /시험 감사예배/ })).toBeVisible();
-    await expect(links.getByRole("link", { name: /비공개 시험/ })).toHaveCount(0);
-    await links.getByRole("link", { name: /시험 감사예배/ }).click();
-
-    // 웹 미리보기
-    await expect(page.getByRole("heading", { level: 1, name: "시험 감사예배" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "특별 순서지" })).toHaveCount(0);
+    await expect(page.getByText("902호 소식입니다.")).toBeVisible();
+    await page.getByRole("button", { name: "이전 주보" }).click();
     const sheet = page.getByRole("article", { name: "시험 감사예배" });
     await expect(sheet.getByText("1부 예배")).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/bulletins/special/${open}$`));
+    await page.getByRole("button", { name: "이전 주보" }).click();
+    await expect(page.getByText("901호 소식입니다.")).toBeVisible();
+    await page.getByRole("button", { name: "다음 주보" }).click();
+    await expect(sheet.getByText("1부 예배")).toBeVisible();
+    await page.getByRole("button", { name: "다음 주보" }).click();
+    await expect(page.getByText("902호 소식입니다.")).toBeVisible();
+
+    // 순서지 주소로 바로 들어와도 다른 주보와 같은 화면: 웹·인쇄 전환 단추는 없고 PDF 내려받기만 있다.
+    await page.goto(`/bulletins/special/${open}`);
+    await expect(page.getByRole("heading", { level: 1, name: "주일 주보" })).toBeVisible();
     await expect(sheet.getByText("595장")).toBeVisible();
     await expect(sheet.getByText("시험교회")).toBeVisible();
     await expect(sheet.getByText("가나다", { exact: true })).toBeVisible();
     await expect(sheet.getByText("1층 안내위원")).toBeVisible();
     await expect(sheet.getByText("5층 안내위원")).toBeVisible();
     await expect(sheet.getByText("시험예배 안내")).toBeVisible();
-    expect(await page.locator("meta[name=robots]").getAttribute("content")).toContain("noindex");
-
-    // 인쇄 미리보기(PDF)
-    await page.getByRole("button", { name: "인쇄 미리보기" }).click();
-    await expect(page.locator("iframe[title$='인쇄용 PDF']")).toHaveAttribute("src", `/api/special-programs/pdf?slug=${open}`);
+    await expect(page.getByRole("button", { name: "인쇄 미리보기" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "웹 미리보기" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "PDF로 내려받기" })).toHaveAttribute("href", `/api/special-programs/pdf?slug=${open}&download=1`);
+    expect(await page.locator("meta[name=robots]").getAttribute("content")).toContain("noindex");
     const shown = await request.get(`/api/special-programs/pdf?slug=${open}`);
     expect(shown.status()).toBe(200);
     expect(shown.headers()["content-type"]).toContain("application/pdf");
     expect(shown.headers()["content-disposition"]).toContain("inline");
     expect((await request.get(`/api/special-programs/pdf?slug=${open}&download=1`)).headers()["content-disposition"]).toContain("attachment");
-    await page.getByRole("button", { name: "웹 미리보기" }).click();
+    expect((await request.get(`/api/special-programs?slug=${hidden}`)).status()).toBe(404);
+
+    // 홈의 '이번 주 주보'도 최신 호: 그날 주일 주보가 없으면 특별 순서지를 가리킨다.
+    const card = page.getByRole("region", { name: "이번 주 주보" }).getByRole("link");
+    await page.goto("/");
+    await expect(card).toHaveAttribute("href", "/bulletins/2099-01-03");
+    expect((await admin.from("bulletins").delete().eq("id", sunday)).error).toBeNull();
+    await page.goto("/");
+    await expect(card).toHaveAttribute("href", `/bulletins/special/${open}`);
+    await expect(card).toContainText("시험 감사예배");
+    await page.goto("/bulletins");
     await expect(sheet.getByText("1부 예배")).toBeVisible();
 
     // 초안은 페이지·PDF·목록 어디에도 없다.
@@ -92,6 +118,7 @@ test("공개된 특별 순서지는 웹·인쇄 미리보기로 보이고, 초�
     await page.getByRole("button", { name: "인쇄 미리보기" }).click();
     await expect(page.locator("iframe[title$='인쇄용 PDF']")).toHaveAttribute("src", /^blob:/);
   } finally {
+    if (bulletinIds.length) await admin.from("bulletins").delete().in("id", bulletinIds);
     await admin.storage.from("special-programs").remove([`${open}.pdf`, `${hidden}.pdf`]);
     await admin.from("special_programs").delete().in("slug", [open, hidden]);
     await admin.auth.admin.deleteUser(user.data.user.id);
