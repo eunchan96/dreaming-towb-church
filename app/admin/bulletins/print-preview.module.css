@@ -1,7 +1,8 @@
 /* Print preview: A4 sheets first, then screen chrome. Sheet content styles live in paper.module.css. */
 .sheet{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:297mm;height:210mm;padding:7mm 6mm;box-sizing:border-box;background:#fff;font-size:8.5pt;line-height:1.45;color:#3d342b;font-family:var(--font-public-sans),"Malgun Gothic",sans-serif}
-.panel{min-height:0;min-width:0;display:flex;flex-direction:column;padding:0 5mm}
-.panel:first-child{border-right:1px dashed #e2dccf}
+/* 시트 좌우 여백은 6mm → 면 안쪽 여백까지 합쳐 바깥 11mm·접는 선 쪽 5mm면 내용이 접는 선 쪽으로 3mm 치우친다. 바깥 2mm·안쪽 8mm로 두어 반으로 접은 면의 정중앙에 오게 한다(내용 너비는 그대로 132.5mm). */
+.panel{min-height:0;min-width:0;display:flex;flex-direction:column;padding:0 2mm 0 8mm}
+.panel:first-child{padding:0 8mm 0 2mm;border-right:1px dashed #e2dccf}
 .panelBody{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
 .panelContent{flex:none}
 .panel[data-page="1"] .panelContent{flex:1;display:flex;flex-direction:column}

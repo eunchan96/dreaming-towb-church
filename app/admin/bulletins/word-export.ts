@@ -540,7 +540,9 @@ function mediaParagraph(el: Element, frame: Frame): Para | null {
   const align: Align = parent && alignOf(parent) !== 'left' ? alignOf(parent) : Math.abs(left - right) < 4 && left > 4 ? 'center' : 'left';
   // 작은 아이콘(주소·전화·유튜브)은 Word가 글줄 바닥선에 맞춰 놓아 높이가 흔들린다 → 화면과 같은 자리에 띄운다.
   if (r.width <= 32 && r.height <= 32) return { k: 'p', runs: [{ t: 'img', el, w: r.width, h: r.height, at: { x: left, y: 0 } }], align: 'left', left: 0, right: 0, line: .15, exact: true, top: r.top, bottom: r.bottom, size: 1 };
-  return { k: 'p', runs: [{ t: 'img', el, w: r.width, h: r.height }], align, left: align === 'left' ? left : 0, right: 0, line: r.height, exact: false, top: r.top, bottom: r.bottom, size: 1 };
+  // 가운데 정렬은 Word가 칸 전체의 가운데에 놓는다. 화면에서 부모 안쪽 여백 때문에 한쪽으로 치우쳐 있으면(왼쪽·오른쪽 간격이 다르면) 그 차이만큼 들여써서 화면과 같은 가운데로 맞춘다.
+  const offCenter = align === 'center' ? left - right : 0;
+  return { k: 'p', runs: [{ t: 'img', el, w: r.width, h: r.height }], align, left: align === 'left' ? left : offCenter > 4 ? offCenter : 0, right: offCenter < -4 ? -offCenter : 0, line: r.height, exact: false, top: r.top, bottom: r.bottom, size: 1 };
 }
 
 /** 위아래 간격은 화면의 실제 위치 차이로 정한다(여백·마진·flex 간격 모두 포함). */
@@ -632,7 +634,8 @@ async function rasterize(run: Extract<Run, { t: 'img' }>): Promise<{ data: Uint8
 
 /* ---------- docx 만들기 ---------- */
 export type WordFonts = { regular: string; semibold: string; bold: string };
-export async function buildDocx(panels: WordPanel[], title: string, fonts?: WordFonts | null): Promise<Blob> {
+/** centerPanels: 면 안쪽(접는 선 쪽) 여백 5mm·바깥쪽 11mm를 8mm·8mm로 맞춰 내용이 반으로 접은 면의 정중앙에 오게 한다(인쇄 미리보기와 같은 배치). */
+export async function buildDocx(panels: WordPanel[], title: string, fonts?: WordFonts | null, centerPanels = true): Promise<Blob> {
   const d = await import('docx');
   type ImageRunModel = Extract<Run, { t: 'img' }>;
   const images = new Map<ImageRunModel, Promise<{ data: Uint8Array; type: 'png' | 'jpg' }>>();
@@ -758,19 +761,32 @@ export async function buildDocx(panels: WordPanel[], title: string, fonts?: Word
   const none4 = { top: none, bottom: none, left: none, right: none };
   /** 면 맨 위 덩어리가 올라가야 하는 양(위로 올릴 앞 간격이 없을 때) */
   const topLift = (page: WordPanel) => { const first = page.blocks[0]; if (!first) return 0; return Math.max(0, (first.k === 'p' ? halfLeading(first, false) : tableLift(first)) - (first.before ?? 0)); };
-  const sheet = (pages: WordPanel[], lift: number) => new d.Table({
-    width: { size: Math.round(panelWidth * 2 * MM), type: d.WidthType.DXA }, layout: d.TableLayoutType.FIXED, columnWidths: [Math.round(panelWidth * MM), Math.round(panelWidth * MM)],
-    borders: d.TableBorders.NONE, margins: { top: 0, bottom: 0, left: 0, right: 0 },
-    rows: [new d.TableRow({
-      // 면 높이도 '최소': 내용이 넘치면 Word가 다음 쪽으로 넘긴다(잘라 버리지 않음).
-      cantSplit: true, height: { value: Math.round(panelHeight * MM), rule: d.HeightRule.ATLEAST },
-      children: pages.map(page => new d.TableCell({
-        width: { size: Math.round(panelWidth * MM), type: d.WidthType.DXA }, borders: none4, verticalAlign: d.VerticalAlign.TOP,
-        margins: { top: 0, bottom: 0, left: Math.round(panelPad * MM), right: Math.round(panelPad * MM) },
-        children: flow(page.blocks, contentPx, true, false, lift), // 쪽 위 여백을 lift만큼 줄였으니 그만큼 되돌려 받는다
-      })),
-    })],
-  });
+  /**
+   * 면 안쪽 여백은 칸 여백(tcMar)이 아니라 여백용 빈 열로 만든다. 호환 모드 11(Word 2003 방식)에서는 첫 칸의 안쪽 여백만큼 표 전체가
+   * 왼쪽으로 당겨져, 다른 프로그램으로 다시 저장된 파일이 한쪽으로 쏠리기 때문이다. 열 구성은 모드와 상관없이 같은 자리에 놓인다.
+   */
+  const sheet = (pages: WordPanel[], lift: number) => {
+    const pad = (side: number) => centerPanels ? (side === 0 ? [panelPad - 3, panelPad + 3] : [panelPad + 3, panelPad - 3]) : [panelPad, panelPad];
+    const spacer = (mm: number) => new d.TableCell({ width: { size: Math.round(mm * MM), type: d.WidthType.DXA }, borders: none4, margins: { top: 0, bottom: 0, left: 0, right: 0 }, children: [new d.Paragraph({ ...browserLike, children: [new d.TextRun({ text: '', size: 2 })], spacing: { before: 0, after: 0, line: 20, lineRule: d.LineRuleType.EXACT } })] });
+    const widths = pages.flatMap((_, side) => [pad(side)[0], panelWidth - pad(side)[0] - pad(side)[1], pad(side)[1]]);
+    return new d.Table({
+      width: { size: Math.round(panelWidth * 2 * MM), type: d.WidthType.DXA }, layout: d.TableLayoutType.FIXED, columnWidths: widths.map(w => Math.round(w * MM)),
+      borders: d.TableBorders.NONE, margins: { top: 0, bottom: 0, left: 0, right: 0 },
+      rows: [new d.TableRow({
+        // 면 높이도 '최소': 내용이 넘치면 Word가 다음 쪽으로 넘긴다(잘라 버리지 않음).
+        cantSplit: true, height: { value: Math.round(panelHeight * MM), rule: d.HeightRule.ATLEAST },
+        children: pages.flatMap((page, side) => [
+          spacer(pad(side)[0]),
+          new d.TableCell({
+            width: { size: Math.round(widths[side * 3 + 1] * MM), type: d.WidthType.DXA }, borders: none4, verticalAlign: d.VerticalAlign.TOP,
+            margins: { top: 0, bottom: 0, left: 0, right: 0 },
+            children: flow(page.blocks, contentPx, true, false, lift), // 쪽 위 여백을 lift만큼 줄였으니 그만큼 되돌려 받는다
+          }),
+          spacer(pad(side)[1]),
+        ]),
+      })],
+    });
+  };
   // 표 뒤에 Word가 요구하는 빈 문단은 아주 낮게(빈 쪽이 생기지 않도록).
   const tail = () => new d.Paragraph({ ...browserLike, children: [new d.TextRun({ text: '', size: 2 })], spacing: { before: 0, after: 0, line: 20, lineRule: d.LineRuleType.EXACT } });
   const section = (pages: WordPanel[]) => {

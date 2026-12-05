@@ -60,3 +60,10 @@ test('순서 줄의 가운데 내용은 굵게(bold) 표시할 수 있고, 참·
   const wrong = base(); wrong.blocks[2].rows[0].bold = 'yes';
   assert.equal(parseProgramContent(wrong), null);
 });
+
+test('담당이 둘이면 둘째 줄(who2)을 문자열로 받는다', () => {
+  const two = base(); two.blocks[2].rows[1].who2 = '다른 담당';
+  assert.deepEqual(parseProgramContent(two), two);
+  const wrong = base(); wrong.blocks[2].rows[1].who2 = 3;
+  assert.equal(parseProgramContent(wrong), null);
+});
