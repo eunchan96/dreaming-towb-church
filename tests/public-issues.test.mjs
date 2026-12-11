@@ -11,9 +11,9 @@ test('아직 그날 주보가 없으면 특별 순서지가 가장 최신이다'
   assert.deepEqual(keys(list), ['ordination', 'b-2026-11-29', 'b-2026-11-22']);
 });
 
-test('같은 날이면 주일 주보가 먼저, 그다음 특별 순서지', () => {
+test('같은 날이면 특별 순서지가 더 최신이다(주보 → 순서지 순서)', () => {
   const list = mergeIssues([b('2026-12-06', 49), b('2026-11-29', 48)], [p('2026-12-06', 'ordination')]);
-  assert.deepEqual(keys(list), ['b-2026-12-06', 'ordination', 'b-2026-11-29']);
+  assert.deepEqual(keys(list), ['ordination', 'b-2026-12-06', 'b-2026-11-29']);
 });
 
 test('날짜 사이의 순서지는 제자리에 끼운다', () => {
