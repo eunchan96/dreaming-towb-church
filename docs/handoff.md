@@ -3,7 +3,7 @@
 홈페이지를 맡는 기술 담당자가 가장 먼저 보는 문서다. 목사님·편집자용 사용법은 [관리 화면 사용 안내](user-guide.md)(관리 화면 `/admin/guide`)에 있다.
 비밀번호·키·복구 암호의 **값**은 이 문서와 저장소 어디에도 적지 않는다. 각 서비스에 로그인해서 본다.
 
-마지막 정리: 2026-11-27
+마지막 정리: 2026-12-11
 
 ## 1. 한눈에 보기
 
@@ -85,6 +85,7 @@
 ## 8. 문서 지도
 
 - 사용법: [관리 화면 사용 안내](user-guide.md)
+- 주보 Word: 내려받기 `app/admin/bulletins/word-export.ts`, 불러오기 `lib/word-import.ts`(표 모양·글상자 모양)·`lib/word-import-images.ts`(1면 사진).
 - 주보: [작성](bulletin-drafts.md) · [게시·예약·삭제](bulletin-publication.md) · [인쇄](bulletin-printing.md) · [특별 순서지](special-programs.md)
 - 홈페이지: [공개 사이트](public-site.md) · [홈페이지 콘텐츠](homepage-content-management.md) · [예배 영상](worship-video-management.md) · [공지·일정](community.md) · [교회 사진](church-images.md)
 - 운영: [배포 계정](deployed-accounts.md) · [암호화 백업](encrypted-backups.md) · [운영 정책](operating-policy-and-rollback.md) · [운영 준비와 복구](operations-recovery.md) · [Vercel 배포](vercel-deployment.md) · [CI](ci.md)
@@ -94,4 +95,9 @@
 
 - 아이폰 실기기에서 공개 화면·홈 화면 추가 확인([모바일 검증](mobile-verification.md)).
 - 실제 프린터로 주보 양면 출력 확인([주보 인쇄](bulletin-printing.md)).
-- 네이버·구글 색인 결과(사이트맵 제출 완료, 색인 대기 중).
+- 네이버 색인 결과(11/27 수집 요청). 구글 Search Console의 "색인이 생성되지 않는 이유"는 아래처럼 읽는다(2026-12-11 확인).
+  - robots.txt 차단(`/admin`, `/legal/`): 의도한 것.
+  - 404 `/$`, `/&`: 사이트에 이런 링크는 없다. 조치 없음.
+  - Soft 404 `/events`: 11/30에 고정 안내를 넣어 고침. Search Console에서 "수정 결과 확인"을 누른다.
+  - 크롤링됨·색인 안 됨(글꼴·manifest·favicon): 화면이 아닌 파일이라 정상.
+- Word 불러오기의 헌금 내역 표(첫째 주일 Word 파일이 생기면 만든다).
