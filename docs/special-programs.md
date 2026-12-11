@@ -11,9 +11,9 @@
 
 ## 보는 곳
 
-- `/bulletins` 위쪽의 "특별 순서지" 바로가기(공개된 것이 있을 때만 보인다) → `/bulletins/special/<slug>`.
-- **웹 미리보기**: 주보와 같은 부품(띠, 순서 줄, 박스)으로 그린다. 모바일에서는 주보와 같은 방식으로 줄이 쌓인다.
-- **인쇄 미리보기**: 올려 둔 PDF를 화면에서 바로 보여 주고 "PDF로 내려받기"를 둔다(`/api/special-programs/pdf?slug=…[&download=1]`). 일부 휴대폰은 첫 쪽만 보일 수 있어 안내 문구를 둔다.
+- 공개 화면에서는 다른 주보와 같은 화면에서 이어 본다: ← →, "지난 주보" 목록, 홈의 "이번 주 주보". 같은 날짜면 주일 주보 → 특별 순서지 순서(순서지가 최신). 합치는 규칙은 `lib/public-issues.ts`.
+- 주소 `/bulletins/special/<slug>`도 같은 화면이다. 웹/인쇄 전환 없이 목차와 "PDF로 내려받기"(`/api/special-programs/pdf?slug=…&download=1`)를 둔다. 내용은 `/api/special-programs?slug=…`에서 읽는다.
+- 순서 줄의 담당이 둘이면 `who2`에 둘째 담당을 넣는다.
 - 순서지에는 성도 이름이 들어가므로 검색 엔진에 올리지 않는다(`noindex`). 사이트맵에도 없다.
 
 - 공개 전(초안) 미리보기는 서버가 아니라 로그인한 편집자의 브라우저가 직접 읽는다(RLS: 편집자만 초안 행·PDF 읽기, 마이그레이션 `20261127170000`).
@@ -33,4 +33,4 @@
 
 ## 검증
 
-`tests/special-programs.integration.mjs`(권한: 공개·초안·쓰기·PDF), `tests/special-programs.test.mjs`(형식 검사), `tests/e2e/special-programs.spec.ts`(바로가기→웹→인쇄 미리보기, 초안 404).
+`tests/special-programs.integration.mjs`(권한: 공개·초안·쓰기·PDF), `tests/special-programs.test.mjs`(형식 검사), `tests/public-issues.test.mjs`(주보와 합치는 순서), `tests/e2e/special-programs.spec.ts`(주보와 이어 보기·홈 카드·초안 404).
