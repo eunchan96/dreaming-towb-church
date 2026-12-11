@@ -40,7 +40,7 @@ test("공개된 특별 순서지는 다른 주보처럼 이어 보이고, 초안
       if (uploaded.error) throw uploaded.error;
     }
 
-    // 공개 주보 화면: 특별 순서지는 따로 빼지 않고 다른 주보와 이어 본다. 같은 날이면 주일 주보가 먼저.
+    // 공개 주보 화면: 특별 순서지는 따로 빼지 않고 다른 주보와 이어 본다. 같은 날이면 주보 → 순서지(순서지가 최신).
     const sunday = randomUUID(), before = randomUUID();
     bulletinIds.push(sunday, before);
     for (const [id, date, issue] of [[sunday, "2099-01-03", 902], [before, "2098-12-27", 901]] as const) {
@@ -53,17 +53,18 @@ test("공개된 특별 순서지는 다른 주보처럼 이어 보이고, 초안
     }
     await page.goto("/bulletins");
     await expect(page.getByRole("navigation", { name: "특별 순서지" })).toHaveCount(0);
-    await expect(page.getByText("902호 소식입니다.")).toBeVisible();
-    await page.getByRole("button", { name: "이전 주보" }).click();
     const sheet = page.getByRole("article", { name: "시험 감사예배" });
     await expect(sheet.getByText("1부 예배")).toBeVisible();
-    await expect(page).toHaveURL(new RegExp(`/bulletins/special/${open}$`));
+    await expect(page.getByRole("button", { name: "다음 주보" })).toBeDisabled();
+    await page.getByRole("button", { name: "이전 주보" }).click();
+    await expect(page.getByText("902호 소식입니다.")).toBeVisible();
     await page.getByRole("button", { name: "이전 주보" }).click();
     await expect(page.getByText("901호 소식입니다.")).toBeVisible();
     await page.getByRole("button", { name: "다음 주보" }).click();
-    await expect(sheet.getByText("1부 예배")).toBeVisible();
-    await page.getByRole("button", { name: "다음 주보" }).click();
     await expect(page.getByText("902호 소식입니다.")).toBeVisible();
+    await page.getByRole("button", { name: "다음 주보" }).click();
+    await expect(sheet.getByText("1부 예배")).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/bulletins/special/${open}$`));
 
     // 순서지 주소로 바로 들어와도 다른 주보와 같은 화면: 웹·인쇄 전환 단추는 없고 PDF 내려받기만 있다.
     await page.goto(`/bulletins/special/${open}`);
@@ -85,16 +86,11 @@ test("공개된 특별 순서지는 다른 주보처럼 이어 보이고, 초안
     expect((await request.get(`/api/special-programs/pdf?slug=${open}&download=1`)).headers()["content-disposition"]).toContain("attachment");
     expect((await request.get(`/api/special-programs?slug=${hidden}`)).status()).toBe(404);
 
-    // 홈의 '이번 주 주보'도 최신 호: 그날 주일 주보가 없으면 특별 순서지를 가리킨다.
+    // 홈의 '이번 주 주보'도 최신 호: 같은 날 주일 주보가 있어도 뒤에 드린 특별 순서지를 가리킨다.
     const card = page.getByRole("region", { name: "이번 주 주보" }).getByRole("link");
-    await page.goto("/");
-    await expect(card).toHaveAttribute("href", "/bulletins/2099-01-03");
-    expect((await admin.from("bulletins").delete().eq("id", sunday)).error).toBeNull();
     await page.goto("/");
     await expect(card).toHaveAttribute("href", `/bulletins/special/${open}`);
     await expect(card).toContainText("시험 감사예배");
-    await page.goto("/bulletins");
-    await expect(sheet.getByText("1부 예배")).toBeVisible();
 
     // 초안은 페이지·PDF·목록 어디에도 없다.
     await page.goto(`/bulletins/special/${hidden}`);
