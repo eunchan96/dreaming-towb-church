@@ -39,3 +39,9 @@ test('copied bulletins follow the monthly offering and afternoon rules', async (
   assert.equal(second[0].content.disabled, true);
   assert.equal(second[1].body, '');
 });
+
+test('지난주에 고친 평일 날짜는 다음 주로 가져와도 유지된다', () => {
+ const source=[['12/20','A','1팀'],['12/25','성탄','2팀'],['12/27','B','3팀'],['12/31','송구영신','4팀'],['1/3','C','5팀']];
+ assert.deepEqual(shiftPrayerRows(source,'2026-12-27','2026-12-20'),[['12/27','B','3팀'],['12/31','송구영신','4팀'],['1/3','C','5팀'],['1/10','',''],['1/17','','']]);
+ assert.deepEqual(shiftPrayerRows(source,'2026-12-20','2026-12-13').map(r=>r[0]),['12/20','12/25','12/27','12/31','1/3']);
+});
