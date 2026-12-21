@@ -118,7 +118,7 @@ function Schedule({item}:{item:BulletinItem}){
 }
 function Volunteers({item}:{item:BulletinItem}){
  const {rows,cell}=useEdit(item);
- return <div className={css.volunteers}>{rows.map(({row,i})=><div key={i}><PrintText className={css.volunteerRole} id={`${item.id}:row:${i}:0`} label={`${item.title} ${i+1}행 1열`} value={row[0]} maxLength={500} onChange={v=>cell(i,0,v)}/><div className={css.volunteerWho}><PrintText id={`${item.id}:row:${i}:1`} label={`${item.title} ${i+1}행 2열`} value={row[1]??''} maxLength={500} onChange={v=>cell(i,1,v)}/><PrintText id={`${item.id}:row:${i}:2`} label={`${item.title} ${i+1}행 3열`} value={row[2]??''} maxLength={500} onChange={v=>cell(i,2,v)}/></div></div>)}</div>;
+ return <div className={css.volunteers}>{rows.map(({row,i})=><div key={i}><PrintText className={css.volunteerRole} id={`${item.id}:row:${i}:0`} label={`${item.title} ${i+1}행 1열`} value={row[0]} maxLength={500} onChange={v=>cell(i,0,v)}/><div className={css.volunteerWho} data-multi={/\n/.test(`${row[1]??''}${row[2]??''}`)||undefined}><PrintText id={`${item.id}:row:${i}:1`} label={`${item.title} ${i+1}행 2열`} value={row[1]??''} maxLength={500} onChange={v=>cell(i,1,v)}/><PrintText id={`${item.id}:row:${i}:2`} label={`${item.title} ${i+1}행 3열`} value={row[2]??''} maxLength={500} onChange={v=>cell(i,2,v)}/></div></div>)}</div>;
 }
 function Support({item}:{item:BulletinItem}){
  const {text}=useEdit(item),title=displayTitle(item.title),staff=/섬기는 이들/.test(item.title),volunteer=/봉사위원/.test(item.title);

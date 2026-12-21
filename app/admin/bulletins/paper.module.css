@@ -614,3 +614,7 @@ small.churchLine { font-size: .88em; }
   .flow:not([data-theme^="modern"]) .prayer th { padding-right: .15em; }
   .flow:not([data-theme^="modern"]) .orderRow[data-blank] { display: none; }
 }
+
+/* 봉사위원: 이름·날짜를 여러 줄로 적었으면 웹에서도 인쇄처럼 줄을 맞춰 나란히 둔다 */
+.volunteerWho[data-multi] { flex-wrap: nowrap; justify-content: center; align-items: flex-start; column-gap: .6em; }
+.volunteerWho[data-multi] > * { white-space: pre-line !important; text-align: left; }
