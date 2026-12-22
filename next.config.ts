@@ -17,7 +17,6 @@ const nextConfig: NextConfig = {
       { source: '/admin', destination: '/admin/bulletins', permanent: false },
     ];
   },
-  async headers() { return [{ source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' }] }]; },
   turbopack: {
     root: __dirname,
     rules: {
