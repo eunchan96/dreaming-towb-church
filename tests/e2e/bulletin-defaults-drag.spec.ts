@@ -3,7 +3,7 @@ import {createClient} from '@supabase/supabase-js';
 import {randomUUID} from 'node:crypto';
 
 async function drag(page:Page,handle:Locator,over:Locator,shot?:string){
- await handle.scrollIntoViewIfNeeded();
+ await handle.evaluate(node=>node.scrollIntoView({block:'center'}));
  const a=(await handle.boundingBox())!,b=(await over.boundingBox())!;
  await page.mouse.move(a.x+a.width/2,a.y+a.height/2);await page.mouse.down();
  await page.mouse.move(a.x+a.width/2,b.y+b.height*.75,{steps:12});

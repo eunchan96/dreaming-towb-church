@@ -82,6 +82,8 @@ export default function BulletinWorkspace() {
   const showVisibility=useSyncExternalStore(subscribeOptions,visibilitySnapshot,()=>false);
   const [groups,setGroups]=useState<Record<string,BulletinSection>>({});
   const [preview, setPreview] = useState(false);
+  // "특별 예배"를 체크한 주보 (이름을 아직 안 쓴 동안에도 칸을 보여 준다).
+  const [specialOn, setSpecialOn] = useState<string | null>(null);
   const [printPreview, setPrintPreview] = useState(false);
   const wordInput = useRef<HTMLInputElement>(null);
   const [wordPhotos, setWordPhotos] = useState<WordPhoto[] | null>(null);
@@ -401,6 +403,7 @@ export default function BulletinWorkspace() {
     ...(editing||view==='settings'&&draft?.status==='draft'?[{id:'register',label:'주보 등록',active:editing,onSelect:()=>{if(editing)return;if(view==='settings'&&draft&&draft.status==='draft'){setView(draft.revision===0?'register':'edit');return;}createNew();},sections:[...bulletinSections.map((label,index)=>({id:`bulletin-section-${index}`,label})), {id:"bulletin-publish",label:"저장·게시하기"}]}]:[]),
     {id:'settings',label:'주보 설정',active:view==='settings',onSelect:openSettings,sections:[{id:'bulletin-options',label:'입력 화면 설정'}]},
   ];
+  const namedService = !!draft && (!!draft.specialName || specialOn === draft.id);
   const needle=query.trim();
   const filtered=rows.filter(row=>`${row.serviceDate} ${issueLabel(row.issueNumber,row.specialName)}`.includes(needle));
   const filteredSpecials=specials.filter(row=>`${row.serviceDate} ${row.title}`.includes(needle));
@@ -456,7 +459,7 @@ export default function BulletinWorkspace() {
           </div>
           {editing?<div className={view_.toolRow}>
             <div className={view_.segmented} role="group" aria-label="보기 전환"><button type="button" className={view_.seg} aria-pressed={!preview} disabled={locked} onClick={()=>setPreview(false)}>편집</button><button type="button" className={view_.seg} aria-pressed={preview} disabled={locked} onClick={()=>setPreview(true)}>웹 미리보기</button></div>
-            {!preview?<div className={`${view_.meta} ${view_.meta}`}><div><label htmlFor="bulletin-service-date">예배 날짜</label><DatePicker id="bulletin-service-date" label="예배 날짜" disabled={busy||draft.status!=='draft'} value={draft.serviceDate} onChange={changeDate}/></div><label>호수<input className={view_.issue} type="number" min="1" step="1" disabled={busy||draft.status!=='draft'||!!draft.specialName?.trim()} value={draft.issueNumber} onChange={e=>{setDraft(current=>current&&({...current,issueNumber:Number(e.target.value)}));markDirty();}}/></label><label className={view_.specialLabel}>특별 예배 이름<input className={view_.special} type="text" maxLength={30} placeholder="평일 예배만 (예: 성탄감사예배)" disabled={busy||draft.status!=='draft'} value={draft.specialName??''} onChange={e=>{setDraft(current=>current&&({...current,specialName:e.target.value}));markDirty();}}/></label>{draft.revision===0?<SaveButton className={`${view_.btn} ${view_.ghost}`} disabled={locked||!rows.some(row=>row.serviceDate<draft.serviceDate)} disabledHint={locked?'처리 중입니다.':'가져올 지난 주 주보가 없습니다.'} onClick={()=>void importPrevious()}>지난 주 가져오기</SaveButton>:null}</div>:null}
+            {!preview?<div className={`${view_.meta} ${view_.meta}`}><div><label htmlFor="bulletin-service-date">예배 날짜</label><DatePicker id="bulletin-service-date" label="예배 날짜" disabled={busy||draft.status!=='draft'} value={draft.serviceDate} onChange={changeDate}/></div>{namedService?<label className={view_.specialLabel}>예배 이름<input aria-label="특별 예배 이름" className={view_.special} type="text" maxLength={30} placeholder="예: 성탄감사예배" disabled={busy||draft.status!=='draft'} value={draft.specialName??''} onChange={e=>{setDraft(current=>current&&({...current,specialName:e.target.value}));markDirty();}}/></label>:<label>호수<input className={view_.issue} type="number" min="1" step="1" disabled={busy||draft.status!=='draft'} value={draft.issueNumber} onChange={e=>{setDraft(current=>current&&({...current,issueNumber:Number(e.target.value)}));markDirty();}}/></label>}<label className={view_.specialToggle} title="호수 대신 예배 이름을 표지에 넣습니다. 평일 특별 예배에 씁니다."><input type="checkbox" disabled={busy||draft.status!=='draft'} checked={namedService} onChange={e=>{setSpecialOn(e.target.checked?draft.id:null);if(!e.target.checked&&draft.specialName){setDraft(current=>current&&({...current,specialName:''}));markDirty();}}}/>특별 예배</label>{draft.revision===0?<SaveButton className={`${view_.btn} ${view_.ghost}`} disabled={locked||!rows.some(row=>row.serviceDate<draft.serviceDate)} disabledHint={locked?'처리 중입니다.':'가져올 지난 주 주보가 없습니다.'} onClick={()=>void importPrevious()}>지난 주 가져오기</SaveButton>:null}</div>:null}
           </div>:null}
         </div>
 

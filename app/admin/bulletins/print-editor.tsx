@@ -11,6 +11,7 @@ type Marks={text:string;ranges:Mark[]};
 type FontStyle={size?:number;bold?:boolean;color?:string;align?:'left'|'center'|'right';marks?:Marks;text?:string};
 const palette:[string,string][]=[['먹색','#342b25'],['검정','#111111'],['회색','#6b6660'],['갈색','#866738'],['황토','#a8741a'],['주황','#d4711c'],['벽돌색','#9b3434'],['빨강','#cf2e2e'],['분홍','#c2457a'],['보라','#6a3f8f'],['남색','#23408e'],['파랑','#1f5fae'],['하늘','#2b86c0'],['청록','#16807a'],['녹색','#365a4a'],['초록','#0b7d38'],['올리브','#6f7f22']];
 const colors=palette.map(([,value])=>value);
+const shortcutColors:Record<string,string>=Object.fromEntries(([['k','검정'],['b','파랑'],['r','빨강'],['g','초록']] as const).map(([key,name])=>[key,palette.find(([label])=>label===name)![1]]));
 const sizes=[8,8.5,9,10,11,12,14,16,18,22,26];
 type Selection={id:string;label:string;value:string;range?:[number,number];auto?:Mark[]};
 type Context={formats:Record<string,FontStyle>;select:(value:Selection)=>void;remark?:(id:string,marks:Marks)=>void;editable:boolean;replace:(item:BulletinItem)=>void;toolbar?:ReactNode;plain?:boolean;webFormats?:boolean;setText?:(id:string,text:string|undefined)=>void;record?:(key?:string)=>void;bare?:boolean};
@@ -53,8 +54,6 @@ export function PrintEditorProvider({bulletinId,editable,onReplace,children,plai
  useLayoutEffect(()=>{now.current={formats,items};},[formats,items]);
  function record(step?:string){const at=Date.now(),same=!!step&&last.current.key===step&&at-last.current.at<700;last.current={key:step??'',at};if(same)return;past.current.push({...now.current});if(past.current.length>100)past.current.shift();future.current=[];}
  function travel(redo:boolean){const target=(redo?future:past).current.pop();if(!target)return;(redo?past:future).current.push({...now.current});last.current={key:'',at:0};const before=now.current.items;now.current={...target};store(target.formats);if(target.items&&target.items!==before)onRestore?.(target.items);}
- const travelRef=useRef(travel);useLayoutEffect(()=>{travelRef.current=travel;});
- useEffect(()=>{if(plain)return;const onKey=(e:KeyboardEvent)=>{if(!(e.ctrlKey||e.metaKey)||e.altKey||e.isComposing)return;const pressed=e.code==='KeyZ'?'z':e.code==='KeyY'?'y':e.key.toLowerCase(),redo=(pressed==='z'&&e.shiftKey)||(pressed==='y'&&!e.shiftKey);if(pressed!=='z'&&!redo)return;e.preventDefault();e.stopPropagation();travelRef.current(redo);};window.addEventListener('keydown',onKey,true);return()=>window.removeEventListener('keydown',onKey,true);},[plain]);
  const field:FontStyle=selected?formats[selected.id]??{}:{},range=selected?.range;
  const ranges=selected&&field.marks?shiftMarks(field.marks.ranges,field.marks.text,selected.value):[];
  // 글자를 골라 두면 도구에 그 글자의 서식을 보인다.
@@ -79,12 +78,29 @@ export function PrintEditorProvider({bulletinId,editable,onReplace,children,plai
   if(range){store({...formats,[selected.id]:withMarks(field,{text:selected.value,ranges:paintMarks(ranges,...range,{color:undefined,size:undefined,bold:undefined,align:undefined})})});return;}
   const next={...formats},text=next[selected.id]?.text;delete next[selected.id];if(text!==undefined)next[selected.id]={text};store(next);}
  function setText(id:string,text:string|undefined){const all=now.current.formats,entry:FontStyle={...all[id]};if(text===undefined)delete entry.text;else entry.text=text;const next={...all,[id]:entry};if(!Object.keys(entry).length)delete next[id];store(next);}
+ // 단축키: Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y 되돌리기·다시 실행, Ctrl+B 굵게, Ctrl+M 다음 K·B·R·G 글자색.
+ const armed=useRef(0);
+ function shortcut(e:KeyboardEvent){
+  if(['Control','Meta','Shift','Alt'].includes(e.key))return;
+  const ctrl=e.ctrlKey||e.metaKey,letter=/^Key[A-Z]$/.test(e.code)?e.code.slice(3).toLowerCase():e.key.toLowerCase(),chord=Date.now()<armed.current;
+  armed.current=0;
+  const take=()=>{e.preventDefault();e.stopPropagation();};
+  if(chord&&!e.altKey&&shortcutColors[letter]){take();format({color:shortcutColors[letter]});return;}
+  if(!ctrl||e.altKey||e.isComposing)return;
+  const redo=(letter==='z'&&e.shiftKey)||(letter==='y'&&!e.shiftKey);
+  if(letter==='z'||redo){take();travel(redo);return;}
+  if(e.shiftKey||!editable)return;
+  if(letter==='b'){take();if(selected)format({bold:!current.bold});}
+  if(letter==='m'){take();if(selected)armed.current=Date.now()+2000;}
+ }
+ const shortcutRef=useRef(shortcut);useLayoutEffect(()=>{shortcutRef.current=shortcut;});
+ useEffect(()=>{if(plain)return;const onKey=(e:KeyboardEvent)=>shortcutRef.current(e);window.addEventListener('keydown',onKey,true);return()=>window.removeEventListener('keydown',onKey,true);},[plain]);
  const toolbar=<div className={css.formatBar} role="group" aria-label="인쇄 서식 도구">
   <span className={css.selection} data-empty={!selected||undefined}>{selected?`${selected.label}${range?' · 선택한 글자':''}`:'서식을 바꿀 문단이나 칸을 누르세요'}</span>
   <span className={css.tools} onMouseDown={range?e=>{if((e.target as HTMLElement).closest('button'))e.preventDefault();}:undefined}>
    <Select size="small" aria-label="인쇄 글자 크기" disabled={!selected} value={String(current.size??'')} onChange={value=>format({size:value?Number(value):undefined})} options={[{value:'',label:selected&&base?`기본 크기 (${base}pt)`:'기본 크기'},...sizes.map(size=>({value:String(size),label:`${size}pt`}))]}/>
-   <button type="button" className={css.iconTool} aria-label="굵게" title="굵게" aria-pressed={current.bold??false} disabled={!selected} onClick={()=>format({bold:!current.bold})}><Icon d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z"/></button>
-   <ColorPicker disabled={!selected} value={current.color??'#342b25'} onChange={color=>format({color})}/>
+   <button type="button" className={css.iconTool} aria-label="굵게" title="굵게 (Ctrl+B)" aria-pressed={current.bold??false} disabled={!selected} onClick={()=>format({bold:!current.bold})}><Icon d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z"/></button>
+   <span title="글자색 (Ctrl+M 다음 K 검정 · B 파랑 · R 빨강 · G 초록)"><ColorPicker disabled={!selected} value={current.color??'#342b25'} onChange={color=>format({color})}/></span>
    <span className={css.segment} role="group" aria-label="인쇄 문단 정렬">{(['left','center','right'] as const).map(align=><button key={align} type="button" className={css.iconTool} aria-label={align==='left'?'왼쪽 정렬':align==='center'?'가운데 정렬':'오른쪽 정렬'} title={align==='left'?'왼쪽':align==='center'?'가운데':'오른쪽'} aria-pressed={(current.align??'left')===align} disabled={!selected} onClick={()=>format({align})}><Icon d={alignIcons[align]}/></button>)}</span>
    <button type="button" className={css.resetTool} disabled={!selected} onClick={reset}><Icon d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5" size={14}/>초기화</button>
   </span>
