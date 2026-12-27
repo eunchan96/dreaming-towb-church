@@ -22,7 +22,7 @@ export async function GET(request: Request) {
   const client = createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }) } });
   try {
     if (!id && !date) {
-      let selection = client.from("bulletins").select("id,service_date,issue_number").eq("status", "published").order("service_date", { ascending: false });
+      let selection = client.from("bulletins").select("id,service_date,issue_number,special_name").eq("status", "published").order("service_date", { ascending: false });
       if (month) {
         const year = Number(month.slice(0, 4)), value = Number(month.slice(5));
         const nextMonth = value === 12 ? `${String(year + 1).padStart(4, "0")}-01-01` : `${month.slice(0, 4)}-${String(value + 1).padStart(2, "0")}-01`;
@@ -35,18 +35,18 @@ export async function GET(request: Request) {
       return Response.json({ bulletins, nextCursor: data.length > 20 ? bulletins.at(-1)!.service_date : null }, { headers });
     }
     const withPageQuery = () => {
-      const query = client.from("bulletins").select("id,service_date,issue_number,items:bulletin_items(id,position,title,body,kind,content,print_page)").eq("status", "published");
+      const query = client.from("bulletins").select("id,service_date,issue_number,special_name,items:bulletin_items(id,position,title,body,kind,content,print_page)").eq("status", "published");
       return (id ? query.eq("id", id) : query.eq("service_date", date!)).maybeSingle();
     };
     // theme·print_page는 공개 읽기 권한을 여는 DB 업데이트 뒤에만 읽힌다. 아직이면 있는 열만으로 읽는다.
-    const withTheme = client.from("bulletins").select("id,service_date,issue_number,theme,items:bulletin_items(id,position,title,body,kind,content,print_page)").eq("status", "published");
+    const withTheme = client.from("bulletins").select("id,service_date,issue_number,special_name,theme,items:bulletin_items(id,position,title,body,kind,content,print_page)").eq("status", "published");
     let { data, error } = await (id ? withTheme.eq("id", id) : withTheme.eq("service_date", date!)).maybeSingle() as unknown as { data: (Awaited<ReturnType<typeof withPageQuery>>["data"] & { theme?: string }) | null; error: unknown };
     if (error) {
       const retry = await withPageQuery();
       data = retry.data as typeof data; error = retry.error;
     }
     if (error) {
-      const plain = client.from("bulletins").select("id,service_date,issue_number,items:bulletin_items(id,position,title,body,kind,content)").eq("status", "published");
+      const plain = client.from("bulletins").select("id,service_date,issue_number,special_name,items:bulletin_items(id,position,title,body,kind,content)").eq("status", "published");
       const retry = await (id ? plain.eq("id", id) : plain.eq("service_date", date!)).maybeSingle();
       data = retry.data as typeof data; error = retry.error;
     }

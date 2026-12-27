@@ -35,7 +35,7 @@ function FeedCard({ feed, title, href }: { feed: Feed; title: string; href: stri
           // 주일 주보와 특별 순서지 가운데 가장 최신 호. 순서지를 읽지 못하면 주보만으로 정한다.
           const programs = await fetch("/api/special-programs", { cache: "no-store", signal: controller.signal }).then(r => r.ok ? r.json() : null).catch(() => null);
           if (controller.signal.aborted || current !== sequence) return;
-          next = mergeIssues(data.bulletins, programs?.programs ?? [], !!data.nextCursor).slice(0, 1).map(issue => ({ id: issue.key, service_date: issue.service_date, title: longDate(issue.service_date), href: issueHref(issue), note: issue.kind === "special" ? issue.title : undefined }));
+          next = mergeIssues(data.bulletins, programs?.programs ?? [], !!data.nextCursor).slice(0, 1).map(issue => ({ id: issue.key, service_date: issue.service_date, title: longDate(issue.service_date), href: issueHref(issue), note: issue.kind === "special" ? issue.title : issue.special_name ?? undefined }));
         } else {
           next = data.entries;
           if (feed === "event") next = next.filter(row => row.starts_at && Date.parse(row.ends_at ?? row.starts_at) >= Date.now());

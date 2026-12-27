@@ -2,9 +2,9 @@
 import { useEffect, useRef } from 'react';
 import type { SavedBulletin } from '@/lib/bulletin-store';
 
-type Snapshot = Pick<SavedBulletin, 'serviceDate' | 'issueNumber' | 'items'>;
-const snap = (d: SavedBulletin): Snapshot => ({ serviceDate: d.serviceDate, issueNumber: d.issueNumber, items: d.items });
-const key = (s: Snapshot) => JSON.stringify([s.serviceDate, s.issueNumber, s.items]);
+type Snapshot = Pick<SavedBulletin, 'serviceDate' | 'issueNumber' | 'specialName' | 'items'>;
+const snap = (d: SavedBulletin): Snapshot => ({ serviceDate: d.serviceDate, issueNumber: d.issueNumber, specialName: d.specialName, items: d.items });
+const key = (s: Snapshot) => JSON.stringify([s.serviceDate, s.issueNumber, s.specialName, s.items]);
 
 /**
  * Ctrl+Z / Ctrl+Shift+Z (and Ctrl+Y) for the bulletin editor.
