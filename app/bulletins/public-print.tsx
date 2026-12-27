@@ -11,7 +11,7 @@ import styles from "../admin/bulletins/print-preview.module.css";
 import reader from "./reader.module.css";
 import { themeOf } from "@/lib/bulletin-themes";
 
-export type PrintableBulletin = { id: string; service_date: string; issue_number: number; printItems: BulletinItem[]; theme?: string; formats?: PrintFormats };
+export type PrintableBulletin = { id: string; service_date: string; issue_number: number; special_name?: string | null; printItems: BulletinItem[]; theme?: string; formats?: PrintFormats };
 const sides = [{ label: "바깥면", pages: [4, 1] }, { label: "안쪽면", pages: [2, 3] }];
 
 /** 관리자 인쇄 미리보기와 같은 시트를 화면 밖에 그리고, 준비되면 인쇄(PDF로 저장) 창을 연다. */
@@ -55,7 +55,7 @@ export default function PublicPrint({ bulletin, onDone, onError }: { bulletin: P
   }, [settingsStatus]);
   const memo = bulletin.printItems.find(item => item.title.trim() === "메모");
   const church = bulletin.printItems.find(item => item.title.trim() === "교회 안내");
-  const meta = { serviceDate: bulletin.service_date, issueNumber: bulletin.issue_number };
+  const meta = { serviceDate: bulletin.service_date, issueNumber: bulletin.issue_number, specialName: bulletin.special_name };
   return createPortal(<PrintEditorProvider key={bulletin.id} bulletinId={bulletin.id} editable={false} plain initialFormats={bulletin.formats ?? {}} onReplace={() => {}}>
     <div ref={root} className={`${styles.overlay} ${reader.printHost}`} aria-hidden="true">
       <div className={styles.stage}><div className={styles.canvas}><div className={styles.paper} style={{ zoom: 1 }}>{sides.map(side => <div key={side.label} className={styles.sheetWrap}>

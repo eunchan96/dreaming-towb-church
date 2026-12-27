@@ -39,6 +39,8 @@ export type Bulletin = {
   id: string;
   serviceDate: string;
   issueNumber: number;
+  /** 평일 특별 예배 이름. 있으면 표지의 호수 자리에 보이고 호수를 쓰지 않는다. */
+  specialName?: string;
   status: "draft" | "published";
   /** 예약 공개 시각(ISO). 미래면 아직 공개 전, 없거나 지났으면 공개 중. */
   publishAt?: string | null;

@@ -28,6 +28,7 @@ import {findDocxImages,imageMime} from '@/lib/word-import-images';
 import {uploadImage} from '@/lib/image-upload';
 import WordPhotos,{type WordPhoto} from './word-photos';
 import {PrintEditorProvider} from "./print-editor";
+import {issueLabel,nextIssueNumber,previousBulletin} from '@/lib/special-issue';
 import ChurchContentProvider from '@/app/church-content';
 import CommunityLinks from "./community-links";
 import { CoverImages } from "./image-picker";
@@ -55,6 +56,9 @@ function nextSunday() {
   korea.setDate(korea.getDate() + ((7 - korea.getDay()) % 7));
   return `${korea.getFullYear()}-${String(korea.getMonth() + 1).padStart(2, "0")}-${String(korea.getDate()).padStart(2, "0")}`;
 }
+
+/** 특별 주보 다음에도 이어지는 항목: 가장 최근 주보에서 가져온다. */
+const fromLatest=(item:BulletinItem)=>sectionFor(item)==='좋은 소식'||/섬기는 이들/.test(item.title);
 
 export default function BulletinWorkspace() {
   const [confirm,confirmDialog]=useConfirm();
@@ -172,7 +176,7 @@ export default function BulletinWorkspace() {
     const result = importBulletinXml(xml);
     if (!result.fills.length) { setMessage('이 Word 파일에서 주보 항목을 찾지 못했습니다. 주보 Word 파일(표 또는 글상자로 만든 것)만 읽을 수 있습니다.'); return; }
     const other = result.serviceDate && result.serviceDate !== draft.serviceDate ? `\n파일의 날짜(${longDate(result.serviceDate)})가 이 주보(${longDate(draft.serviceDate)})와 다릅니다.` : '';
-    if (!await confirm({ title: `Word 내용을 ${draft.issueNumber}호 주보에 채울까요?`, message: `${result.fills.length}개 항목을 읽었습니다. 같은 이름의 칸은 지금 내용을 덮어씁니다.${other}\n채운 뒤에도 저장하기 전에는 바뀌지 않습니다.`, confirmLabel: '채우기' })) return;
+    if (!await confirm({ title: `Word 내용을 ${issueLabel(draft.issueNumber,draft.specialName)} 주보에 채울까요?`, message: `${result.fills.length}개 항목을 읽었습니다. 같은 이름의 칸은 지금 내용을 덮어씁니다.${other}\n채운 뒤에도 저장하기 전에는 바뀌지 않습니다.`, confirmLabel: '채우기' })) return;
     const applied = applyImport(draft.items, result);
     setGroups(current => ({ ...current, ...Object.fromEntries(applied.items.filter(item => !(item.id in current)).map(item => [item.id, sectionFor(item)])) }));
     setDraft(current => current && ({ ...current, items: applied.items }));
@@ -279,9 +283,9 @@ export default function BulletinWorkspace() {
     if(!client||!draft||draft.revision!==0||busy||inFlight.current)return;
     if(JSON.stringify(draft.items)!==initialItems.current&&!await confirm({title:'작성 중인 내용을 지난 주 정보로 바꿀까요?',message:'날짜와 호수는 유지됩니다.',confirmLabel:'바꾸기'}))return;
     setBusy(true);setMessage('');
-    try{const fresh=await loadBulletins(client);setRows(fresh);const source=fresh.filter(row=>row.serviceDate<draft.serviceDate).sort((a,b)=>b.serviceDate.localeCompare(a.serviceDate))[0];
+    try{const fresh=await loadBulletins(client);setRows(fresh);const source=previousBulletin(fresh,draft.serviceDate,fromLatest);
       if(!source){setMessage('가져올 지난 주 주보가 없습니다.');return;}
-      const base=copyBulletin(source,{id:draft.id,serviceDate:draft.serviceDate,issueNumber:draft.issueNumber},()=>crypto.randomUUID());const copied={...base,items:applyMonthlyRules(base.items.map(tidyOrder),draft.serviceDate),revision:0};
+      const base=copyBulletin(source,{id:draft.id,serviceDate:draft.serviceDate,issueNumber:draft.issueNumber},()=>crypto.randomUUID());const copied={...base,specialName:draft.specialName,items:applyMonthlyRules(base.items.map(tidyOrder),draft.serviceDate),revision:0};
       setDraft(copied);setGroups(Object.fromEntries(copied.items.map(item=>[item.id,sectionFor(item)])));initialItems.current=JSON.stringify(copied.items);markDirty();setSavePaused(false);setMessage('지난 주 정보를 가져왔습니다.');
     }catch(error){setMessage(errorMessage(error));}finally{setBusy(false);}
   }
@@ -323,7 +327,7 @@ export default function BulletinWorkspace() {
   // 저장된 초안을 완전히 지운다(게시된 주보는 먼저 게시를 취소해야 한다). 되돌릴 수 없어 확인을 받는다.
   async function deleteDraft(){
     if(!client||!draft||draft.status!=='draft'||draft.revision===0||busy||inFlight.current)return;
-    if(!await confirm({title:'이 주보 초안을 삭제할까요?',message:`${longDate(draft.serviceDate)} ${draft.issueNumber}호 초안이 완전히 삭제되며 되돌릴 수 없습니다.`,confirmLabel:'삭제',tone:'danger'}))return;
+    if(!await confirm({title:'이 주보 초안을 삭제할까요?',message:`${longDate(draft.serviceDate)} ${issueLabel(draft.issueNumber,draft.specialName)} 초안이 완전히 삭제되며 되돌릴 수 없습니다.`,confirmLabel:'삭제',tone:'danger'}))return;
     await new Promise(resolve=>setTimeout(resolve,0));for(let n=0;inFlight.current&&n<100;n++)await new Promise(resolve=>setTimeout(resolve,50));await new Promise(resolve=>setTimeout(resolve,0));
     const base=live.current.draft;if(!base||base.id!==draft.id)return;
     setBusy(true);setMessage('');
@@ -335,7 +339,7 @@ export default function BulletinWorkspace() {
     }catch(error){setMessage(errorMessage(error));}finally{setBusy(false);}
   }
 
-  function previousFor(date:string){return rows.filter(row=>row.serviceDate<date).sort((a,b)=>b.serviceDate.localeCompare(a.serviceDate))[0];}
+  function previousFor(date:string){return previousBulletin(rows,date,fromLatest);}
   function importItems(ids:string[],source:BulletinItem[]){
     if(!draft||draft.status!=='draft'||!source.length)return;
     if(draft.items.length-ids.length+source.length>100){setMessage('주보 항목은 100개까지 저장할 수 있습니다.');return;}
@@ -355,7 +359,7 @@ export default function BulletinWorkspace() {
   }
   async function createNew() {
     if (!(await mayLeave())) return false;
-    const issueNumber=rows.length?Math.max(...rows.map(row=>row.issueNumber))+1:1;
+    const issueNumber=nextIssueNumber(rows);
     const date=nextSunday(),items=initialBulletinItems(date,previousFor(date));initialItems.current=JSON.stringify(items);setDraft({...createBulletin({id:crypto.randomUUID(),serviceDate:date,issueNumber}),revision:0,items,theme:previousFor(date)?.theme});
     setGroups({});setView('register');markDirty();setSavePaused(false);setMessage('');setPreview(false);
     return true;
@@ -384,7 +388,7 @@ export default function BulletinWorkspace() {
     return false;
   }});
   const editing=view==='register'||view==='edit';
-  const restore=useCallback((next:Pick<SavedBulletin,'serviceDate'|'issueNumber'|'items'>)=>{setDraft(current=>current&&current.status==='draft'?{...current,...next}:current);version.current+=1;setDirty(true);},[]);
+  const restore=useCallback((next:Pick<SavedBulletin,'serviceDate'|'issueNumber'|'specialName'|'items'>)=>{setDraft(current=>current&&current.status==='draft'?{...current,...next}:current);version.current+=1;setDirty(true);},[]);
   useEditHistory(draft,editing&&!preview&&!printPreview,restore);
   const previous=draft?previousFor(draft.serviceDate):undefined;
   const visibleItems=presentationItems(draft?.items??[]).filter(item=>!printOnlyItem(item));
@@ -398,7 +402,7 @@ export default function BulletinWorkspace() {
     {id:'settings',label:'주보 설정',active:view==='settings',onSelect:openSettings,sections:[{id:'bulletin-options',label:'입력 화면 설정'}]},
   ];
   const needle=query.trim();
-  const filtered=rows.filter(row=>`${row.serviceDate} ${row.issueNumber}`.includes(needle));
+  const filtered=rows.filter(row=>`${row.serviceDate} ${issueLabel(row.issueNumber,row.specialName)}`.includes(needle));
   const filteredSpecials=specials.filter(row=>`${row.serviceDate} ${row.title}`.includes(needle));
   // 주보와 특별 순서지를 날짜 순(최신 먼저)으로 한 목록에 섞어 보여 준다.
   const entries=[...filtered.map(row=>({kind:'bulletin' as const,date:row.serviceDate,row})),...filteredSpecials.map(row=>({kind:'special' as const,date:row.serviceDate,row}))].sort((a,b)=>b.date.localeCompare(a.date));
@@ -410,7 +414,7 @@ export default function BulletinWorkspace() {
   const scheduleButton=<button type="button" className={view_.btn} disabled={locked} onClick={openSchedule}>예약 공개</button>;
   const reader=draft?<>
     <section className={`${polish.reader} ${view_.reader}`} aria-label="주보 상세 내용">
-      {webItems.some(item=>sectionFor(item)==='표지')?null:<header className={view_.readerHead}><span>꿈꾸는좋은교회 · 주일 주보</span><h3>{draft.issueNumber}호 주보</h3><p>{longDate(draft.serviceDate)}</p></header>}
+      {webItems.some(item=>sectionFor(item)==='표지')?null:<header className={view_.readerHead}><span>꿈꾸는좋은교회 · 주일 주보</span><h3>{issueLabel(draft.issueNumber,draft.specialName)} 주보</h3><p>{longDate(draft.serviceDate)}</p></header>}
       {webItems.length?<ChurchContentProvider><PrintEditorProvider bulletinId={draft.id} editable={false} plain webFormats onReplace={()=>{}}><PaperView items={webItems} meta={draft} sectionIdPrefix="detail-section" addSchedule theme={draft.theme}/></PrintEditorProvider></ChurchContentProvider>:<p className={view_.empty}>웹에 공개할 내용이 아직 없습니다.</p>}
     </section></>:null;
 
@@ -423,7 +427,7 @@ export default function BulletinWorkspace() {
 
       {view==='library'?<section aria-labelledby="bulletin-library-title" id="bulletin-library" tabIndex={-1}>
         <div className={view_.cardHead}><h2 id="bulletin-library-title">주보 목록</h2><div className={view_.headActions}><input type="search" className={view_.search} aria-label="주보 검색" placeholder="날짜 또는 호수로 검색" value={query} onChange={e=>setQuery(e.target.value)}/><button type="button" className={`${view_.btn} ${view_.primary}`} disabled={locked} onClick={createNew}>+ 새 주보 작성</button></div></div>
-        {entries.length?<ul className={view_.list}>{entries.map(entry=>entry.kind==='special'?<li key={`special:${entry.row.slug}`}><button type="button" className={view_.row} aria-pressed={special?.slug===entry.row.slug} aria-label={`${longDate(entry.row.serviceDate)} (${entry.row.serviceDate}) · ${entry.row.title} · ${specialStatusLabel(entry.row)}`} disabled={locked} onClick={()=>openSpecial(entry.row)}><span>{longDate(entry.row.serviceDate)}</span><small>{entry.row.title}</small><span className={view_.pill} data-status={specialStatus(entry.row)}>{specialStatusLabel(entry.row)}</span><span className={view_.chev} aria-hidden="true"><AdminIcon name="forward" size={16}/></span></button></li>:(row=><li key={row.id}><button type="button" className={view_.row} aria-pressed={draft?.id===row.id} aria-label={`${longDate(row.serviceDate)} (${row.serviceDate}) · ${row.issueNumber}호 · ${statusLabel(row)}`} disabled={locked} onClick={()=>open(row)}><span>{longDate(row.serviceDate)}</span><small>{row.issueNumber}호</small>{statusPill(row)}<span className={view_.chev} aria-hidden="true"><AdminIcon name="forward" size={16}/></span></button></li>)(entry.row))}</ul>
+        {entries.length?<ul className={view_.list}>{entries.map(entry=>entry.kind==='special'?<li key={`special:${entry.row.slug}`}><button type="button" className={view_.row} aria-pressed={special?.slug===entry.row.slug} aria-label={`${longDate(entry.row.serviceDate)} (${entry.row.serviceDate}) · ${entry.row.title} · ${specialStatusLabel(entry.row)}`} disabled={locked} onClick={()=>openSpecial(entry.row)}><span>{longDate(entry.row.serviceDate)}</span><small>{entry.row.title}</small><span className={view_.pill} data-status={specialStatus(entry.row)}>{specialStatusLabel(entry.row)}</span><span className={view_.chev} aria-hidden="true"><AdminIcon name="forward" size={16}/></span></button></li>:(row=><li key={row.id}><button type="button" className={view_.row} aria-pressed={draft?.id===row.id} aria-label={`${longDate(row.serviceDate)} (${row.serviceDate}) · ${issueLabel(row.issueNumber,row.specialName)} · ${statusLabel(row)}`} disabled={locked} onClick={()=>open(row)}><span>{longDate(row.serviceDate)}</span><small>{issueLabel(row.issueNumber,row.specialName)}</small>{statusPill(row)}<span className={view_.chev} aria-hidden="true"><AdminIcon name="forward" size={16}/></span></button></li>)(entry.row))}</ul>
           :<div className={`${view_.list} ${view_.empty}`}>{rows.length||specials.length?'검색 결과가 없습니다.':'등록된 주보가 없습니다. 새 주보를 작성해 보세요.'}</div>}
       </section>:null}
 
@@ -437,7 +441,7 @@ export default function BulletinWorkspace() {
         <div id="editor-tools" tabIndex={-1} className={view_.bar}>
           <button type="button" className={`${view_.btn} ${view_.ghost} ${view_.back}`} aria-label="주보 목록 돌아가기" disabled={locked} onClick={library}><AdminIcon name="back" size={16}/>주보 목록</button>
           <div className={view_.titleRow}>
-            <div><div className={view_.titleLine}><h2>{draft.issueNumber}호 주보</h2>{editing&&draft.status==='draft'?<span className={view_.pill} data-status="draft">{draft.revision===0?'새 주보':'편집 중'}</span>:statusPill(draft)}</div><p>{longDate(draft.serviceDate)}</p></div>
+            <div><div className={view_.titleLine}><h2>{issueLabel(draft.issueNumber,draft.specialName)} 주보</h2>{editing&&draft.status==='draft'?<span className={view_.pill} data-status="draft">{draft.revision===0?'새 주보':'편집 중'}</span>:statusPill(draft)}</div><p>{longDate(draft.serviceDate)}</p></div>
             <div className={view_.actions}>
               <Select className={view_.themeSelect} aria-label="주보 테마" disabled={locked||draft.status!=='draft'} value={themeOf(draft.theme).key}
                 options={bulletinThemes.map(theme=>({value:theme.key,label:<span className={view_.themeOption}>{theme.layout==='modern'?<i className={view_.themeDot} style={{background:theme.swatch[0]}} aria-hidden="true"/>:null}{theme.key==='classic'?'기본 테마':theme.name}</span>,hint:undefined}))}
@@ -452,7 +456,7 @@ export default function BulletinWorkspace() {
           </div>
           {editing?<div className={view_.toolRow}>
             <div className={view_.segmented} role="group" aria-label="보기 전환"><button type="button" className={view_.seg} aria-pressed={!preview} disabled={locked} onClick={()=>setPreview(false)}>편집</button><button type="button" className={view_.seg} aria-pressed={preview} disabled={locked} onClick={()=>setPreview(true)}>웹 미리보기</button></div>
-            {!preview?<div className={`${view_.meta} ${view_.meta}`}><div><label htmlFor="bulletin-service-date">예배 날짜</label><DatePicker id="bulletin-service-date" label="예배 날짜" disabled={busy||draft.status!=='draft'} value={draft.serviceDate} onChange={changeDate}/></div><label>호수<input className={view_.issue} type="number" min="1" step="1" disabled={busy||draft.status!=='draft'} value={draft.issueNumber} onChange={e=>{setDraft(current=>current&&({...current,issueNumber:Number(e.target.value)}));markDirty();}}/></label>{draft.revision===0?<SaveButton className={`${view_.btn} ${view_.ghost}`} disabled={locked||!rows.some(row=>row.serviceDate<draft.serviceDate)} disabledHint={locked?'처리 중입니다.':'가져올 지난 주 주보가 없습니다.'} onClick={()=>void importPrevious()}>지난 주 가져오기</SaveButton>:null}</div>:null}
+            {!preview?<div className={`${view_.meta} ${view_.meta}`}><div><label htmlFor="bulletin-service-date">예배 날짜</label><DatePicker id="bulletin-service-date" label="예배 날짜" disabled={busy||draft.status!=='draft'} value={draft.serviceDate} onChange={changeDate}/></div><label>호수<input className={view_.issue} type="number" min="1" step="1" disabled={busy||draft.status!=='draft'||!!draft.specialName?.trim()} value={draft.issueNumber} onChange={e=>{setDraft(current=>current&&({...current,issueNumber:Number(e.target.value)}));markDirty();}}/></label><label className={view_.specialLabel}>특별 예배 이름<input className={view_.special} type="text" maxLength={30} placeholder="평일 예배만 (예: 성탄감사예배)" disabled={busy||draft.status!=='draft'} value={draft.specialName??''} onChange={e=>{setDraft(current=>current&&({...current,specialName:e.target.value}));markDirty();}}/></label>{draft.revision===0?<SaveButton className={`${view_.btn} ${view_.ghost}`} disabled={locked||!rows.some(row=>row.serviceDate<draft.serviceDate)} disabledHint={locked?'처리 중입니다.':'가져올 지난 주 주보가 없습니다.'} onClick={()=>void importPrevious()}>지난 주 가져오기</SaveButton>:null}</div>:null}
           </div>:null}
         </div>
 

@@ -147,6 +147,7 @@ export type Database = {
                     "publish_at": string | null;
                     "revision": number;
                     "service_date": string;
+                    "special_name": string | null;
                     "status": string;
                     "theme": string;
                     "updated_at": string;
@@ -158,6 +159,7 @@ export type Database = {
                     "publish_at"?: string | null;
                     "revision"?: number;
                     "service_date": string;
+                    "special_name"?: string | null;
                     "status"?: string;
                     "theme"?: string;
                     "updated_at"?: string;
@@ -168,6 +170,7 @@ export type Database = {
                     "publish_at"?: string | null;
                     "revision"?: number;
                     "service_date"?: string;
+                    "special_name"?: string | null;
                     "status"?: string;
                     "theme"?: string;
                     "updated_at"?: string;
@@ -570,6 +573,7 @@ export type Database = {
                     "p_items": Json;
                     "p_revision": number;
                     "p_service_date": string;
+                    "p_special_name"?: string;
                     "p_theme"?: string;
                 };
                 Returns: {

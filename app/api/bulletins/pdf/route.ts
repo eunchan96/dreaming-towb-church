@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     // Ignore cookies/Authorization, even when the requester is an editor.
     const client = publicClient();
     const read = async () => {
-      const { data, error } = await client.from("bulletins").select("id,service_date,issue_number,items:bulletin_items(id,position,title,body,kind,content)").eq("status", "published").eq("service_date", date).maybeSingle();
+      const { data, error } = await client.from("bulletins").select("id,service_date,issue_number,special_name,items:bulletin_items(id,position,title,body,kind,content)").eq("status", "published").eq("service_date", date).maybeSingle();
       if (error) throw error;
       data?.items.sort((a, b) => a.position - b.position);
       return data;

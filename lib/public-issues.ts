@@ -1,5 +1,5 @@
 /** 공개 주보 화면의 한 호: 주일 주보와 특별 순서지(임직감사예배 등)를 한 줄로 이어 본다. */
-export type BulletinSummary = { id: string; service_date: string; issue_number: number };
+export type BulletinSummary = { id: string; service_date: string; issue_number: number; special_name?: string | null };
 export type ProgramSummary = { slug: string; title: string; service_date: string };
 export type Issue =
   | ({ kind: "bulletin"; key: string } & BulletinSummary)
