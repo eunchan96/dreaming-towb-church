@@ -10,7 +10,7 @@ import PrintPreview from "./print-preview";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { confirmItem, createBulletin, copyBulletin, createItem, editItem, publicationIssues, type BulletinItem } from "@/lib/bulletins";
-import { applyMonthlyRules, worshipNewsBody } from "@/lib/bulletin-defaults.mjs";
+import { applyMonthlyRules, worshipNewsBody ,withCleaning,cleaningNames,defaultPrayerBody} from "@/lib/bulletin-defaults.mjs";
 import { koreaWhen } from "@/lib/korean-date";
 import ScheduleDialog from "./schedule-dialog";
 import SpecialDetail, { specialStatus, specialStatusLabel } from "./special-detail";
@@ -285,7 +285,7 @@ export default function BulletinWorkspace() {
     setBusy(true);setMessage('');
     try{const fresh=await loadBulletins(client);setRows(fresh);const source=previousBulletin(fresh,draft.serviceDate,fromLatest);
       if(!source){setMessage('가져올 지난 주 주보가 없습니다.');return;}
-      const base=copyBulletin(source,{id:draft.id,serviceDate:draft.serviceDate,issueNumber:draft.issueNumber},()=>crypto.randomUUID());const copied={...base,specialName:draft.specialName,items:applyMonthlyRules(base.items.map(tidyOrder),draft.serviceDate),revision:0};
+      const base=copyBulletin(source,{id:draft.id,serviceDate:draft.serviceDate,issueNumber:draft.issueNumber},()=>crypto.randomUUID());const copied={...base,specialName:draft.specialName,items:withCleaning(applyMonthlyRules(base.items.map(tidyOrder),draft.serviceDate),cleaningNames(source.items)).map(item=>item.title.trim()==='기도'&&!item.body.trim()?{...item,body:defaultPrayerBody}:item),revision:0};
       setDraft(copied);setGroups(Object.fromEntries(copied.items.map(item=>[item.id,sectionFor(item)])));initialItems.current=JSON.stringify(copied.items);markDirty();setSavePaused(false);setMessage('지난 주 정보를 가져왔습니다.');
     }catch(error){setMessage(errorMessage(error));}finally{setBusy(false);}
   }

@@ -1,5 +1,5 @@
 import {createItem,type BlockContent,type BlockKind,type BulletinItem} from './bulletins';
-import {rowIdentity,defaultOrderRows,defaultStaffRows,defaultAccountBody,defaultOfferingRows,standingFooter,volunteerDefaults,shiftPrayerRows,worshipNewsBody,offeringFor} from './bulletin-defaults.mjs';
+import {rowIdentity,defaultOrderRows,defaultStaffRows,defaultAccountBody,defaultOfferingRows,standingFooter,volunteerDefaults,shiftPrayerRows,worshipNewsBody,offeringFor,defaultNoticeBody,defaultPrayerBody,cleaningNames,withCleaning} from './bulletin-defaults.mjs';
 export const defaultGuideBody='1층 남선교회 김동주 집사, 김형신 집사';
 const defaultNews=['환영','예배','중보','광고','성경','기도･안내','안내','헌금'];
 /** Items every new bulletin starts with. They can be disabled but not deleted; added items can be deleted. */
@@ -30,9 +30,9 @@ export function initialBulletinItems(serviceDate=new Date().toISOString().slice(
  const accountItems=newsGroups(prior.filter(item=>sectionFor(item)==='좋은 소식')).find(group=>group.title==='헌금')?.entries;
  return bulletinSections.flatMap(title=>{
   if(title==='예배 안내')return [
-   {...sectionItem('예배 안내','text'),title:'예배 공지사항',body:'새벽예배 말씀:\n금요예배 말씀:\n주일예배 말씀:'},
+   {...sectionItem('예배 안내','text'),title:'예배 공지사항',body:defaultNoticeBody},
    {...createItem({id:crypto.randomUUID(),title:'다음 주 봉사위원',kind:'worship'}),content:{rows:volunteerDefaults(serviceDate)}},
-   {...createItem({id:crypto.randomUUID(),title:'섬기는 이들',kind:'worship'}),webVisible:staff?.webVisible??true,content:staffContent(staff)}
+   {...createItem({id:crypto.randomUUID(),title:'섬기는 이들',kind:'worship'}),webVisible:staff?.webVisible??true,content:withCleaning([{title:'섬기는 이들',content:staffContent(staff)}],cleaningNames(prior))[0].content}
   ].map(item=>({...item,printPage:2}));
   if(title==='좋은 소식')return ['환영','예배','중보','광고','성경','기도･안내','안내','헌금'].flatMap(name=>{
    if(name==='헌금'&&accountItems?.length)return accountItems.map(source=>({...createItem({id:crypto.randomUUID(),title:'좋은 소식 · 헌금'}),body:accountBody(source),webVisible:source.webVisible,content:{disabled:source.content?.disabled??false},printPage:4}));
@@ -40,6 +40,7 @@ export function initialBulletinItems(serviceDate=new Date().toISOString().slice(
   });
   if(title==='토라&토브')return ['나의 묵상','토라&토브'].map(name=>({...createItem({id:crypto.randomUUID(),title:name,kind:'sermon'}),printPage:3}));
   const item=sectionItem(title);
+  if(title==='기도')item.body=defaultPrayerBody;
   if(title==='표지')item.title='하나님 앞에서\n더 나은 예배';
   if(title==='예배 순서')item.content={rows:structuredClone(defaultOrderRows),fullRows:[0],footer:standingFooter,disabledRows:[6]};
   if(title==='헌금 내역')item.content={...offeringFor(serviceDate),rows:structuredClone(offering?.content?.rows??defaultOfferingRows).map(row=>[row[0],''])};

@@ -71,7 +71,7 @@
 .row[data-disabled=true] .name { color: var(--muted); text-decoration: line-through; }
 .row[data-disabled=true] :is(.cells, .full, .liturgy) { color: #6d6152; }
 .row[data-disabled=true] :is(.dots) { border-top-color: #d6ccb9; }
-.row[data-over=true] { outline: 2px solid #b39148; outline-offset: 3px; border-radius: 6px; }
+
 
 .addRow { display: flex; justify-content: center; margin-top: 12px; }
 .editor .add { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 16px; border: 1px dashed #c9b48a; border-radius: 999px; background: transparent; color: #6f5420; font-size: 13px; font-weight: 600; }
@@ -225,3 +225,8 @@
   .row[data-active] .rowTools { display: flex; }
   .row:not([data-active]):focus-within .rowTools { display: none; }
 }
+
+/* 끌고 있는 줄: 떠 있는 카드처럼 보인다. */
+.editor .row[data-dragging] { z-index: 5; background: #fffdf8; border-radius: 8px; box-shadow: 0 8px 22px rgb(70 55 35 / .18); }
+.row .handle, .row [data-handle] { touch-action: none; }
+.row[data-dragging] [data-handle] { cursor: grabbing; }
