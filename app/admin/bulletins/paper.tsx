@@ -4,6 +4,9 @@ import Image from 'next/image';
 import {Fragment,useContext,type ReactNode} from 'react';
 import type {BulletinItem,BlockContent} from '@/lib/bulletins';
 import {offeringTotal} from '@/lib/bulletins';
+import {issueLabel} from '@/lib/special-issue';
+import {markedSegments,shiftMarks} from '@/lib/text-marks';
+import {markCss} from './print-editor';
 import {bulletinSections,sectionFor,displayTitle,isPrayerGuide,newsGroups,accountBody,worshipRows,offeringRows,offeringSummary,managedSchedule,bodyField,emptyNews,printOnlyItem,type BulletinSection} from '@/lib/bulletin-editor';
 import {rowIdentity} from '@/lib/bulletin-defaults.mjs';
 import {BulletinImageView} from '@/app/bulletin-image';
@@ -16,14 +19,15 @@ import css from './paper.module.css';
    Layout follows the church's weekly Word file: coloured title bands, dotted worship order,
    numbered "좋은 소식", two-column offering list. Text stays editable through PrintText. */
 
-export type PaperMeta={serviceDate:string;issueNumber:number};
+export type PaperMeta={serviceDate:string;issueNumber:number;specialName?:string|null};
 type Tone='orange'|'gold'|'yellow'|'olive'|'green'|'lime';
 const strip=(value:string)=>value.replace(/^\s*↑\s*/,'');
 
 /** Word-style 균등 배치: shows characters spread across the cell; the real text appears while editing. */
 function Spread({value,className,children,id}:{value:string;className:string;children:ReactNode;id?:string}){
- const chars=[...value.replace(/\s+/g,'')],aligned=useContext(PrintContext).formats[id??'']?.align;
- return <span className={`${css.spread} ${className}`} data-aligned={aligned||undefined}>{children}<span className={css.spreadText} aria-hidden="true">{chars.map((c,i)=><span key={i}>{c}</span>)}</span></span>;
+ const format=useContext(PrintContext).formats[id??''],aligned=format?.align,marks=format?.marks?shiftMarks(format.marks.ranges,format.marks.text,value):[];
+ const chars=markedSegments(value,marks).flatMap(part=>[...part.text.replace(/\s+/g,'')].map(char=>({char,style:part.style})));
+ return <span className={`${css.spread} ${className}`} data-aligned={aligned||undefined}>{children}<span className={css.spreadText} aria-hidden="true">{chars.map((c,i)=><span key={i} style={c.style?markCss(c.style):undefined}>{c.char}</span>)}</span></span>;
 }
 
 export function Band({title,tone}:{title:string;tone:Tone}){return <h3 className={css.band} data-tone={tone}><span>{title}</span></h3>;}
@@ -50,7 +54,7 @@ function Cover({items,meta}:{items:BulletinItem[];meta:PaperMeta}){
  return <div className={css.cover}>
   <div className={css.coverHead}>
    <div className={css.coverLines}>{texts.map(item=><CoverTitle key={item.id} item={item}/>)}</div>
-   <div className={css.coverMeta}><p>{longDate(meta.serviceDate)}</p><p>{meta.issueNumber}호</p></div>
+   <div className={css.coverMeta}><p>{longDate(meta.serviceDate)}</p><p>{issueLabel(meta.issueNumber,meta.specialName)}</p></div>
   </div>
   <div className={css.coverImages}>{images.map(item=><Scope key={item.id} item={item}><BulletinImageView key={item.content!.assetId} id={item.content!.assetId!} alt={item.content?.alt??''} editor/></Scope>)}</div>
   <div className={css.coverMark}><Image className={css.coverLogo} src="/brand/church-logo-wide-print.png" width={1400} height={468} alt="꿈꾸는좋은교회" unoptimized/></div>

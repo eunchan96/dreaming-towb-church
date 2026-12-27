@@ -7,7 +7,7 @@ import {offeringRows,offeringSummary} from "./offering-presentation.mjs";
 import type { BlockContent } from "./bulletins";
 
 export type PdfBulletin = {
-  service_date: string; issue_number: number;
+  service_date: string; issue_number: number; special_name?: string | null;
   items: { title: string; body: string; kind: string; content: unknown }[];
 };
 
@@ -45,7 +45,7 @@ export async function publicBulletinPdf(bulletin: PdfBulletin, image: (id: strin
     }
   }
   text("주일 주보", 22);
-  text(`${bulletin.service_date} · ${bulletin.issue_number}호`, 12);
+  text(`${bulletin.service_date} · ${bulletin.special_name?.trim() || `${bulletin.issue_number}호`}`, 12);
   text("웹 공개 항목", 9); y -= 16;
   if (!bulletin.items.length) text("웹에 공개된 주보 항목이 없습니다.");
   for (const item of bulletin.items) {
