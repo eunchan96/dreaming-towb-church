@@ -51,3 +51,8 @@
 
 /* 비활성화한 소식 이름: 줄 긋기는 유지하고 글자 대비는 기준(4.5:1) 이상 */
 .row[data-disabled=true] .name { color: #6b5d48; }
+
+/* 기도･안내 표 켜기·끄기 */
+.tableState { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-bottom: 4px; font-size: 12px; color: var(--muted, #6e675e); }
+.tableState > button { min-height: 0; padding: 2px 10px; border: 1px solid #dcd7ce; border-radius: 6px; background: #fff; color: #4a3f33; font: inherit; cursor: pointer; }
+.guide[data-disabled=true] { opacity: .45; }
