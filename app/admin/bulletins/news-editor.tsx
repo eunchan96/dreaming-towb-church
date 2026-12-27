@@ -5,18 +5,19 @@ import {defaultItem,newsGroups,accountBody,isPrayerGuide,newsCategory} from '@/l
 import GrowingTextarea from './growing-textarea';
 import EditableText from './editable-text';
 import AdminIcon from '../admin-icons';
+import {useDragSort} from './use-drag-sort';
 import css from './news-editor.module.css';
 type Props={items:BulletinItem[];previous?:BulletinItem[];onText:(id:string,changes:Partial<Pick<BulletinItem,'title'|'body'|'webVisible'>>)=>void;onContent:(id:string,content:BlockContent,body?:string)=>void;onToggle:(item:BulletinItem)=>void;onOrder:(ids:string[])=>void;onAdd:()=>void;onRemove:(ids:string[])=>void;onImport:(ids:string[],source:BulletinItem[])=>void;showVisibility:boolean};
 export default function NewsEditor({items,previous=[],onText,onContent,onOrder,onAdd,onRemove,onImport,showVisibility}:Props){
  const [originalCategories]=useState(()=>new Map(items.map(item=>[item.id,newsCategory(item)])));
- const groups=newsGroups(items),root=useRef<HTMLDivElement>(null),source=useRef<number|null>(null),target=useRef<number|null>(null),[over,setOver]=useState<number|null>(null),[status,setStatus]=useState(''),[active,setActive]=useState<string|null>(null);
+ const groups=newsGroups(items),root=useRef<HTMLDivElement>(null),[status,setStatus]=useState(''),[active,setActive]=useState<string|null>(null);
  function move(from:number,to:number){if(from===to||to<0||to>=groups.length)return;const ordered=[...groups],[group]=ordered.splice(from,1);ordered.splice(to,0,group);onOrder(ordered.flatMap(group=>group.entries.map(item=>item.id)));setStatus(`${group.title} 소식을 ${to+1}번째로 이동했습니다.`);requestAnimationFrame(()=>root.current?.querySelector<HTMLButtonElement>(`[data-news-row="${group.entries[0].id}"] [data-handle]`)?.focus());}
- function finish(){if(source.current!==null&&target.current!==null)move(source.current,target.current);source.current=null;target.current=null;setOver(null);}
+ const dragHandlers=useDragSort(root,'[data-news-row]',move);
  const nameWidth=Math.max(4,...groups.map(group=>[...group.title].length))+2;
  return <div ref={root} className={css.editor} role="group" aria-label="좋은 소식 내용" style={{["--name-w" as string]:`calc(${nameWidth}em + 30px)`}}>{groups.map((group,index)=>{const ids=group.entries.map(item=>item.id),prior=newsGroups(previous).find(old=>old.title===(originalCategories.get(ids[0])??group.title))?.entries;
  const off=group.entries.every(item=>item.content?.disabled);
- return <section key={ids[0]} data-news-row={ids[0]} data-over={over===index} data-disabled={off} data-active={active===ids[0]||undefined} className={css.row} aria-label={group.title} onClick={()=>setActive(ids[0])}>
-  <button type="button" data-handle className={css.handle} aria-label={`${group.title} 이동`} title="드래그하거나 위아래 방향키로 이동" onKeyDown={e=>{if(['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();move(index,index+(e.key==='ArrowUp'?-1:1));}}} onPointerDown={e=>{if(e.button!==0)return;source.current=index;target.current=index;e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={e=>{if(source.current===null)return;const row=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-news-row]');if(row&&root.current?.contains(row)){target.current=groups.findIndex(g=>g.entries[0].id===row.dataset.newsRow);setOver(target.current);}}} onPointerUp={finish} onPointerCancel={()=>{source.current=null;target.current=null;setOver(null);}}><AdminIcon name="grip" size={16}/></button>
+ return <section key={ids[0]} data-news-row={ids[0]} data-disabled={off} data-active={active===ids[0]||undefined} className={css.row} aria-label={group.title} onClick={()=>setActive(ids[0])}>
+  <button type="button" data-handle className={css.handle} aria-label={`${group.title} 이동`} title="드래그하거나 위아래 방향키로 이동" onKeyDown={e=>{if(['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();move(index,index+(e.key==='ArrowUp'?-1:1));}}} {...dragHandlers(index)}><AdminIcon name="grip" size={16}/></button>
   <div className={css.name}><EditableText brackets value={group.title} label={`${group.title} 이름 수정`} maxLength={160} onChange={value=>group.entries.forEach(item=>onText(item.id,{title:`좋은 소식 · ${value}`}))}/></div>
   <div className={css.content}>{group.entries.filter(isPrayerGuide).map(item=><PrayerGuide key={item.id} item={item} onContent={onContent}/>)}<TextGroup title={group.title} items={group.entries.filter(item=>!isPrayerGuide(item))} onText={onText}/>
    {group.entries.map(item=><div key={item.id} className={css.options}>{showVisibility?<label><input type="checkbox" checked={item.webVisible} onChange={e=>onText(item.id,{webVisible:e.target.checked})}/>{group.title} 웹에 공개</label>:null}</div>)}

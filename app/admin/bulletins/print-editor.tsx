@@ -11,8 +11,9 @@ type Marks={text:string;ranges:Mark[]};
 type FontStyle={size?:number;bold?:boolean;color?:string;align?:'left'|'center'|'right';marks?:Marks;text?:string};
 const palette:[string,string][]=[['먹색','#342b25'],['검정','#111111'],['회색','#6b6660'],['갈색','#866738'],['황토','#a8741a'],['주황','#d4711c'],['벽돌색','#9b3434'],['빨강','#cf2e2e'],['분홍','#c2457a'],['보라','#6a3f8f'],['남색','#23408e'],['파랑','#1f5fae'],['하늘','#2b86c0'],['청록','#16807a'],['녹색','#365a4a'],['초록','#0b7d38'],['올리브','#6f7f22']];
 const colors=palette.map(([,value])=>value);
+const shortcutColors:Record<string,string>=Object.fromEntries(([['k','검정'],['b','파랑'],['r','빨강'],['g','초록']] as const).map(([key,name])=>[key,palette.find(([label])=>label===name)![1]]));
 const sizes=[8,8.5,9,10,11,12,14,16,18,22,26];
-type Selection={id:string;label:string;value:string;range?:[number,number]};
+type Selection={id:string;label:string;value:string;range?:[number,number];auto?:Mark[]};
 type Context={formats:Record<string,FontStyle>;select:(value:Selection)=>void;remark?:(id:string,marks:Marks)=>void;editable:boolean;replace:(item:BulletinItem)=>void;toolbar?:ReactNode;plain?:boolean;webFormats?:boolean;setText?:(id:string,text:string|undefined)=>void;record?:(key?:string)=>void;bare?:boolean};
 export const PrintContext=createContext<Context>({formats:{},select:()=>{},editable:false,replace:()=>{},bare:true});
 export type PrintFormats=Record<string,FontStyle>;
@@ -29,6 +30,8 @@ export function cleanFormats(raw:unknown):PrintFormats{
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return {};
  return Object.fromEntries(Object.entries(raw).slice(0,3000).map(([id,value])=>{const v=value as FontStyle,marks=cleanMarks(v?.marks);return [id,{...cleanStyle(v),...(marks?{marks}:{}),...(typeof v?.text==='string'&&v.text.length<=100?{text:v.text}:{})} as FontStyle] as const;}).filter(([,v])=>Object.keys(v).length));
 }
+/** 기본 서식(auto) 위에 저장한 글자 서식을 덧칠한다. */
+const layered=(base:Mark[],own:Mark[])=>base.length?own.reduce((all,[from,to,style])=>paintMarks(all,from,to,style),base):own;
 function loadFormats(key:string):PrintFormats{try{return cleanFormats(JSON.parse(localStorage.getItem(key)??'{}'));}catch{return {};}}
 const Icon=({d,size=16}:{d:string;size?:number})=><svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d}/></svg>;
 const chevron='M6 9l6 6 6-6';
@@ -51,12 +54,11 @@ export function PrintEditorProvider({bulletinId,editable,onReplace,children,plai
  useLayoutEffect(()=>{now.current={formats,items};},[formats,items]);
  function record(step?:string){const at=Date.now(),same=!!step&&last.current.key===step&&at-last.current.at<700;last.current={key:step??'',at};if(same)return;past.current.push({...now.current});if(past.current.length>100)past.current.shift();future.current=[];}
  function travel(redo:boolean){const target=(redo?future:past).current.pop();if(!target)return;(redo?past:future).current.push({...now.current});last.current={key:'',at:0};const before=now.current.items;now.current={...target};store(target.formats);if(target.items&&target.items!==before)onRestore?.(target.items);}
- const travelRef=useRef(travel);useLayoutEffect(()=>{travelRef.current=travel;});
- useEffect(()=>{if(plain)return;const onKey=(e:KeyboardEvent)=>{if(!(e.ctrlKey||e.metaKey)||e.altKey||e.isComposing)return;const pressed=e.code==='KeyZ'?'z':e.code==='KeyY'?'y':e.key.toLowerCase(),redo=(pressed==='z'&&e.shiftKey)||(pressed==='y'&&!e.shiftKey);if(pressed!=='z'&&!redo)return;e.preventDefault();e.stopPropagation();travelRef.current(redo);};window.addEventListener('keydown',onKey,true);return()=>window.removeEventListener('keydown',onKey,true);},[plain]);
  const field:FontStyle=selected?formats[selected.id]??{}:{},range=selected?.range;
  const ranges=selected&&field.marks?shiftMarks(field.marks.ranges,field.marks.text,selected.value):[];
  // 글자를 골라 두면 도구에 그 글자의 서식을 보인다.
- const current:FontStyle=range?{...field,...commonStyle(ranges,...range),...(commonStyle(ranges,...lineRange(selected!.value,...range)).align?{align:commonStyle(ranges,...lineRange(selected!.value,...range)).align}:{})}:field;
+ const seen=layered(selected?.auto??[],ranges);
+ const current:FontStyle=range?{...field,...commonStyle(seen,...range),...(commonStyle(seen,...lineRange(selected!.value,...range)).align?{align:commonStyle(seen,...lineRange(selected!.value,...range)).align}:{})}:field;
  // Load the saved formats; if only this browser has some (from before DB saving), upload them once.
  useEffect(()=>{if(!client)return;let active=true;void client.from('bulletin_print_formats').select('formats').eq('bulletin_id',bulletinId).maybeSingle().then(({data,error})=>{if(!active||error)return;const saved=cleanFormats(data?.formats);const local=loadFormats(key);
   if(Object.keys(saved).length){setFormats(saved);try{localStorage.setItem(key,JSON.stringify(saved));}catch{}}
@@ -76,12 +78,29 @@ export function PrintEditorProvider({bulletinId,editable,onReplace,children,plai
   if(range){store({...formats,[selected.id]:withMarks(field,{text:selected.value,ranges:paintMarks(ranges,...range,{color:undefined,size:undefined,bold:undefined,align:undefined})})});return;}
   const next={...formats},text=next[selected.id]?.text;delete next[selected.id];if(text!==undefined)next[selected.id]={text};store(next);}
  function setText(id:string,text:string|undefined){const all=now.current.formats,entry:FontStyle={...all[id]};if(text===undefined)delete entry.text;else entry.text=text;const next={...all,[id]:entry};if(!Object.keys(entry).length)delete next[id];store(next);}
+ // 단축키: Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y 되돌리기·다시 실행, Ctrl+B 굵게, Ctrl+M 다음 K·B·R·G 글자색.
+ const armed=useRef(0);
+ function shortcut(e:KeyboardEvent){
+  if(['Control','Meta','Shift','Alt'].includes(e.key))return;
+  const ctrl=e.ctrlKey||e.metaKey,letter=/^Key[A-Z]$/.test(e.code)?e.code.slice(3).toLowerCase():e.key.toLowerCase(),chord=Date.now()<armed.current;
+  armed.current=0;
+  const take=()=>{e.preventDefault();e.stopPropagation();};
+  if(chord&&!e.altKey&&shortcutColors[letter]){take();format({color:shortcutColors[letter]});return;}
+  if(!ctrl||e.altKey||e.isComposing)return;
+  const redo=(letter==='z'&&e.shiftKey)||(letter==='y'&&!e.shiftKey);
+  if(letter==='z'||redo){take();travel(redo);return;}
+  if(e.shiftKey||!editable)return;
+  if(letter==='b'){take();if(selected)format({bold:!current.bold});}
+  if(letter==='m'){take();if(selected)armed.current=Date.now()+2000;}
+ }
+ const shortcutRef=useRef(shortcut);useLayoutEffect(()=>{shortcutRef.current=shortcut;});
+ useEffect(()=>{if(plain)return;const onKey=(e:KeyboardEvent)=>shortcutRef.current(e);window.addEventListener('keydown',onKey,true);return()=>window.removeEventListener('keydown',onKey,true);},[plain]);
  const toolbar=<div className={css.formatBar} role="group" aria-label="인쇄 서식 도구">
   <span className={css.selection} data-empty={!selected||undefined}>{selected?`${selected.label}${range?' · 선택한 글자':''}`:'서식을 바꿀 문단이나 칸을 누르세요'}</span>
   <span className={css.tools} onMouseDown={range?e=>{if((e.target as HTMLElement).closest('button'))e.preventDefault();}:undefined}>
    <Select size="small" aria-label="인쇄 글자 크기" disabled={!selected} value={String(current.size??'')} onChange={value=>format({size:value?Number(value):undefined})} options={[{value:'',label:selected&&base?`기본 크기 (${base}pt)`:'기본 크기'},...sizes.map(size=>({value:String(size),label:`${size}pt`}))]}/>
-   <button type="button" className={css.iconTool} aria-label="굵게" title="굵게" aria-pressed={current.bold??false} disabled={!selected} onClick={()=>format({bold:!current.bold})}><Icon d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z"/></button>
-   <ColorPicker disabled={!selected} value={current.color??'#342b25'} onChange={color=>format({color})}/>
+   <button type="button" className={css.iconTool} aria-label="굵게" title="굵게 (Ctrl+B)" aria-pressed={current.bold??false} disabled={!selected} onClick={()=>format({bold:!current.bold})}><Icon d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z"/></button>
+   <span title="글자색 (Ctrl+M 다음 K 검정 · B 파랑 · R 빨강 · G 초록)"><ColorPicker disabled={!selected} value={current.color??'#342b25'} onChange={color=>format({color})}/></span>
    <span className={css.segment} role="group" aria-label="인쇄 문단 정렬">{(['left','center','right'] as const).map(align=><button key={align} type="button" className={css.iconTool} aria-label={align==='left'?'왼쪽 정렬':align==='center'?'가운데 정렬':'오른쪽 정렬'} title={align==='left'?'왼쪽':align==='center'?'가운데':'오른쪽'} aria-pressed={(current.align??'left')===align} disabled={!selected} onClick={()=>format({align})}><Icon d={alignIcons[align]}/></button>)}</span>
    <button type="button" className={css.resetTool} disabled={!selected} onClick={reset}><Icon d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5" size={14}/>초기화</button>
   </span>
@@ -134,7 +153,9 @@ function paintField(root:HTMLElement,value:string,marks:Mark[]){
   if(root.dataset.marked&&shown===wanted&&fieldText(root)===value)return;
  }else if(!root.dataset.marked&&fieldText(root)===value)return;
  const selection=window.getSelection(),focused=document.activeElement===root&&selection?.rangeCount;
- const caret=focused?[offsetIn(root,selection.anchorNode!,selection.anchorOffset),offsetIn(root,selection.focusNode!,selection.focusOffset)] as const:null;
+ // 빈 제목에 글을 치면 꺾쇠가 앞에 붙으므로 커서를 그만큼 민다.
+ const shift=value===`< ${fieldText(root)} >`?2:0;
+ const caret=focused?[offsetIn(root,selection.anchorNode!,selection.anchorOffset)+shift,offsetIn(root,selection.focusNode!,selection.focusOffset)+shift] as const:null;
  if(!marked){delete root.dataset.marked;root.innerText=value;}
  else{
   root.dataset.marked='true';
@@ -147,23 +168,27 @@ function paintField(root:HTMLElement,value:string,marks:Mark[]){
  if(caret&&selection)selection.setBaseAndExtent(...pointAt(root,caret[0]),...pointAt(root,caret[1]));
 }
 export function PrintFormatToolbar(){return useContext(PrintContext).toolbar;}
-export function PrintText({id,label,value,onChange,maxLength=20000,className,numeric=false,inline=false,fill=false,override=false}:{inline?:boolean;fill?:boolean;override?:boolean;id:string;label:string;value:string;onChange?:(value:string)=>void;maxLength?:number;className?:string;numeric?:boolean}){
+export function PrintText({id,label,value,onChange,maxLength=20000,className,numeric=false,inline=false,fill=false,override=false,auto}:{auto?:Mark[];inline?:boolean;fill?:boolean;override?:boolean;id:string;label:string;value:string;onChange?:(value:string)=>void;maxLength?:number;className?:string;numeric?:boolean}){
  const {formats,select,remark,editable,plain,webFormats,setText,record,bare}=useContext(PrintContext),ref=useRef<HTMLElement>(null),composing=useRef(false),style=formats[id]??{};
  const canEdit=editable&&(!!onChange||override);
  // override 칸(예배 제목)은 바꾼 글을 서식과 함께 저장한다.
  const shown=override&&style.text!==undefined?style.text:value;
  const Tag=(inline?'span':'div') as 'div',box=`${css.printText} ${inline?css.printInline:''} ${fill?css.printFill:''} ${className??''}`;
- const marks=style.marks?shiftMarks(style.marks.ranges,style.marks.text,shown):[],marksKey=JSON.stringify(marks),[composed,setComposed]=useState(0);
+ const own=style.marks?shiftMarks(style.marks.ranges,style.marks.text,shown):[];
+ // 칸 전체에 고른 색·크기·굵게는 기본 서식보다 앞선다.
+ const base=(auto??[]).flatMap(([from,to,value]):Mark[]=>{const kept={...value};for(const key of ['color','size','bold'] as const)if(style[key]!==undefined)delete kept[key];return Object.keys(kept).length?[[from,to,kept]]:[];});
+ const marks=layered(base,own),marksKey=JSON.stringify(marks),[composed,setComposed]=useState(0);
+ const baseRef=useRef(base);useLayoutEffect(()=>{baseRef.current=base;});
  // 한글 조합 중에는 DOM을 다시 만들지 않는다(글자가 깨진다).
  useLayoutEffect(()=>{if(ref.current&&!composing.current)paintField(ref.current,shown,marks);},[shown,marksKey,composed]);// eslint-disable-line react-hooks/exhaustive-deps
  // 칸 안에서 고른 글자를 서식 도구에 알린다. 도구로 초점이 옮겨 가면 마지막 선택을 유지한다.
- useEffect(()=>{if(plain)return;const report=()=>{const root=ref.current,selection=window.getSelection();if(!root||document.activeElement!==root||!selection?.rangeCount)return;const picked=selection.getRangeAt(0);if(!root.contains(picked.startContainer)||!root.contains(picked.endContainer))return;const from=offsetIn(root,picked.startContainer,picked.startOffset),to=offsetIn(root,picked.endContainer,picked.endOffset);select({id,label,value:fieldText(root),...(to>from?{range:[from,to] as [number,number]}:{})});};document.addEventListener('selectionchange',report);return()=>document.removeEventListener('selectionchange',report);},[plain,select,id,label]);
+ useEffect(()=>{if(plain)return;const report=()=>{const root=ref.current,selection=window.getSelection();if(!root||document.activeElement!==root||!selection?.rangeCount)return;const picked=selection.getRangeAt(0);if(!root.contains(picked.startContainer)||!root.contains(picked.endContainer))return;const from=offsetIn(root,picked.startContainer,picked.startOffset),to=offsetIn(root,picked.endContainer,picked.endOffset);select({id,label,value:fieldText(root),auto:baseRef.current,...(to>from?{range:[from,to] as [number,number]}:{})});};document.addEventListener('selectionchange',report);return()=>document.removeEventListener('selectionchange',report);},[plain,select,id,label]);
  const cssStyle:CSSProperties={...(style.size?{fontSize:`${style.size}pt`}:{}),...(style.bold!==undefined?{fontWeight:style.bold?700:400}:{}),color:style.color,textAlign:style.align};
- function changed(){if(!ref.current)return;let text=fieldText(ref.current).replace(/\u00a0/g,' ');if(numeric&&!/^\d{0,12}$/.test(text.replace(/[,원\s]/g,''))){ref.current.innerText=shown;return;}if(text.length>maxLength){text=text.slice(0,maxLength);ref.current.innerText=text;}if(text!==shown){record?.(`type:${id}`);if(marks.length)remark?.(id,{text,ranges:shiftMarks(marks,shown,text)});if(override)setText?.(id,text===value?undefined:text);else onChange?.(text);}}
+ function changed(){if(!ref.current)return;let text=fieldText(ref.current).replace(/\u00a0/g,' ');if(numeric&&!/^\d{0,12}$/.test(text.replace(/[,원\s]/g,''))){ref.current.innerText=shown;return;}if(text.length>maxLength){text=text.slice(0,maxLength);ref.current.innerText=text;}if(text!==shown){record?.(`type:${id}`);if(own.length)remark?.(id,{text,ranges:shiftMarks(own,shown,text)});if(override)setText?.(id,text===value?undefined:text);else onChange?.(text);}}
  function insertText(text:string){const selection=window.getSelection();if(!selection?.rangeCount)return;const range=selection.getRangeAt(0);if(!ref.current?.contains(range.commonAncestorContainer))return;range.deleteContents();const node=document.createTextNode(text);range.insertNode(node);range.setStartAfter(node);range.collapse(true);selection.removeAllRanges();selection.addRange(range);changed();}
  if(bare)return <>{value}</>;
  // Admin web preview shows the print formats saved in this browser; sizes scale from the 8.5pt print base.
  // The public site has no access to them (they live in this browser only).
- if(plain){const web:CSSProperties|undefined=webFormats?{...(style.size?{fontSize:`${(style.size/8.5).toFixed(3)}em`}:{}),...(style.bold!==undefined?{fontWeight:style.bold?700:400}:{}),color:style.color,textAlign:style.align}:undefined;return <Tag className={box} style={web} data-empty={!shown}>{webFormats&&marks.length?markedLines(shown,marks).map((line,i)=>{const parts=line.segments.map((part,j)=><span key={j} style={part.style?markCss(part.style):undefined}>{part.text}</span>);return line.align?<span key={i} style={{display:'block',textAlign:line.align}}>{parts}</span>:<Fragment key={i}>{parts}</Fragment>;}):shown}</Tag>;}
- return <Tag ref={ref as React.Ref<HTMLDivElement>} className={box} style={cssStyle} tabIndex={0} role="textbox" aria-readonly={!canEdit} aria-label={label} aria-multiline="true" data-print-field={id} data-empty={!shown} contentEditable={canEdit?'plaintext-only':false} suppressContentEditableWarning onFocus={()=>select({id,label,value:shown})} onInput={changed} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;setComposed(n=>n+1);}} onKeyDown={e=>{if(canEdit&&e.key==='Enter'&&!e.nativeEvent.isComposing&&ref.current?.dataset.marked){e.preventDefault();insertText('\n');return;}if((e.ctrlKey||e.metaKey)&&['b','i','u'].includes(e.key.toLowerCase()))e.preventDefault();}} onPaste={e=>{if(!canEdit)return;e.preventDefault();const selection=window.getSelection();if(!selection?.rangeCount)return;const range=selection.getRangeAt(0);if(!ref.current?.contains(range.commonAncestorContainer))return;range.deleteContents();insertText(e.clipboardData.getData('text/plain').replace(/\r/g,''));}}/>;
+ if(plain){const web:CSSProperties|undefined=webFormats?{...(style.size?{fontSize:`${(style.size/8.5).toFixed(3)}em`}:{}),...(style.bold!==undefined?{fontWeight:style.bold?700:400}:{}),color:style.color,textAlign:style.align}:undefined;return <Tag className={box} style={web} data-empty={!shown}>{(webFormats?marks:base).length?markedLines(shown,webFormats?marks:base).map((line,i)=>{const parts=line.segments.map((part,j)=><span key={j} style={part.style?markCss(part.style):undefined}>{part.text}</span>);return line.align?<span key={i} style={{display:'block',textAlign:line.align}}>{parts}</span>:<Fragment key={i}>{parts}</Fragment>;}):shown}</Tag>;}
+ return <Tag ref={ref as React.Ref<HTMLDivElement>} className={box} style={cssStyle} tabIndex={0} role="textbox" aria-readonly={!canEdit} aria-label={label} aria-multiline="true" data-print-field={id} data-empty={!shown} contentEditable={canEdit?'plaintext-only':false} suppressContentEditableWarning onFocus={()=>select({id,label,value:shown,auto:base})} onInput={changed} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;setComposed(n=>n+1);}} onKeyDown={e=>{if(canEdit&&e.key==='Enter'&&!e.nativeEvent.isComposing&&ref.current?.dataset.marked){e.preventDefault();insertText('\n');return;}if((e.ctrlKey||e.metaKey)&&['b','i','u'].includes(e.key.toLowerCase()))e.preventDefault();}} onPaste={e=>{if(!canEdit)return;e.preventDefault();const selection=window.getSelection();if(!selection?.rangeCount)return;const range=selection.getRangeAt(0);if(!ref.current?.contains(range.commonAncestorContainer))return;range.deleteContents();insertText(e.clipboardData.getData('text/plain').replace(/\r/g,''));}}/>;
 }
