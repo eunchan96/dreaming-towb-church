@@ -8,7 +8,8 @@ import {issueLabel} from '@/lib/special-issue';
 import {markedSegments,shiftMarks} from '@/lib/text-marks';
 import {markCss} from './print-editor';
 import {bulletinSections,sectionFor,displayTitle,isPrayerGuide,newsGroups,accountBody,worshipRows,offeringRows,offeringSummary,managedSchedule,bodyField,emptyNews,printOnlyItem,type BulletinSection} from '@/lib/bulletin-editor';
-import {rowIdentity} from '@/lib/bulletin-defaults.mjs';
+import {rowIdentity,bracketTitle,unbracketTitle} from '@/lib/bulletin-defaults.mjs';
+import type {Mark} from '@/lib/text-marks';
 import {BulletinImageView} from '@/app/bulletin-image';
 import {PrintContext,PrintText} from './print-editor';
 import {useChurchContent} from '@/app/church-content';
@@ -21,6 +22,10 @@ import css from './paper.module.css';
 
 export type PaperMeta={serviceDate:string;issueNumber:number;specialName?:string|null};
 type Tone='orange'|'gold'|'yellow'|'olive'|'green'|'lime';
+/** 서식을 따로 고르지 않았을 때의 기본 글자 서식. 인쇄 서식 도구로 바꾸면 그 서식이 이긴다. */
+const match=(value:string,pattern:RegExp,style:Mark[2]):Mark[]=>[...value.matchAll(pattern)].map(found=>[found.index,found.index+found[0].length,style]);
+const pageNote=(value:string)=>match(value,/\((?:구약|신약)[^()]*\)/g,{color:'#111111',size:10});
+const trailingReference=(value:string)=>match(value,/\([^()\n]*\d+\s*:\s*\d+[^()\n]*\)(?=\s*$)/g,{color:'#cf2e2e'});
 const strip=(value:string)=>value.replace(/^\s*↑\s*/,'');
 /** 모던 테마는 꺾쇠·번호를 쓰지 않는다. */
 const Modern=createContext(false);
@@ -69,6 +74,12 @@ function CoverTitle({item}:{item:BulletinItem}){
  return <Scope item={item}>{lines.map((line,i)=><PrintText key={i} id={`${item.id}:title:${i}`} className={css.coverLine} label={`${displayTitle(item.title)} 제목${lines.length>1?` ${i+1}줄`:''}`} value={line} maxLength={99} onChange={value=>text('title',lines.map((old,j)=>j===i?value:old).join('\n'))}/>)}</Scope>;
 }
 
+/** 말씀 선포 제목은 꺾쇠, 성경봉독의 쪽수는 작은 검정 글씨가 기본. */
+function orderWhat(row:string[],change:(value:string)=>void){
+ const name=rowIdentity(row[0]),value=row[1];
+ if(name==='말씀선포'){const shown=bracketTitle(value),wrapped=shown!==value;return {value:shown,onChange:(next:string)=>change(wrapped?unbracketTitle(next):next)};}
+ return {value,onChange:change,auto:name==='성경봉독'?pageNote(value):undefined};
+}
 function Order({item,meta}:{item:BulletinItem;meta:PaperMeta}){
  // 평일 특별 예배는 주일이 아니므로 예배 이름을 제목으로 쓴다. 인쇄 미리보기에서 고칠 수 있다.
  const {content,rows,field,cell}=useEdit(item),title=/^예배 순서$/.test(item.title.trim())?meta.specialName?.trim()||'주일 하늘보좌 예배':displayTitle(item.title);
@@ -78,7 +89,7 @@ function Order({item,meta}:{item:BulletinItem;meta:PaperMeta}){
    :<div key={i} className={css.orderRow} data-order-row data-blank={row.every(cell=>!cell?.trim())||undefined} data-emph={/^성경봉독$/.test(rowIdentity(row[0]))?'scripture':/^말씀선포$/.test(rowIdentity(row[0]))?'sermon':undefined}>
      <span className={css.stand}>{/^\s*↑/.test(row[0])?<Label id={`${item.id}:row:${i}:stand`} value="↑"/>:''}</span>
      <Spread className={css.orderName} id={`${item.id}:row:${i}:0`} value={strip(row[0])}><PrintText id={`${item.id}:row:${i}:0`} label={`${item.title} ${i+1}행 1열`} value={strip(row[0])} maxLength={500} onChange={value=>cell(i,0,(/^\s*↑/.test(row[0])?'↑ ':'')+value)}/></Spread>
-     <span className={css.leader}><i/>{row[1]?<><PrintText className={css.orderWhat} id={`${item.id}:row:${i}:1`} label={`${item.title} ${i+1}행 2열`} value={row[1]} maxLength={500} onChange={value=>cell(i,1,value)}/><i/></>:null}</span>
+     <span className={css.leader}><i/>{row[1]?<><PrintText className={css.orderWhat} id={`${item.id}:row:${i}:1`} label={`${item.title} ${i+1}행 2열`} {...orderWhat(row,value=>cell(i,1,value))} maxLength={500}/><i/></>:null}</span>
      <Spread className={css.orderWho} id={`${item.id}:row:${i}:2`} value={row[2]??''}><PrintText id={`${item.id}:row:${i}:2`} label={`${item.title} ${i+1}행 3열`} value={row[2]??''} maxLength={500} onChange={value=>cell(i,2,value)}/></Spread>
    </div>)}</div>
   {content.footer?<PrintText className={css.orderFoot} id={`${item.id}:footer`} label="일어서서 안내" value={content.footer} maxLength={1000} onChange={value=>field('footer',value)}/>:null}
@@ -150,8 +161,8 @@ function Sermon({item}:{item:BulletinItem}){
  return <Scope item={item}><h4 className={css.subTitle}><PrintText id={`${item.id}:title`} label={`${displayTitle(item.title)} 제목`} value={displayTitle(item.title)} maxLength={200} onChange={v=>text('title',v)}/></h4><PrintText className={css.reference} id={`${item.id}:reference`} label={`${displayTitle(item.title)} 본문`} value={content.reference??''} maxLength={500} onChange={v=>field('reference',v)}/>{item.body?<PrintText className={css.prose} id={`${item.id}:body`} label={`${item.title} 내용`} value={item.body} onChange={v=>text('body',v)}/>:null}</Scope>;
 }
 function Plain({item,tone='olive'}:{item:BulletinItem;tone?:Tone}){
- const {text}=useEdit(item);
- return <Scope item={item}><Band title={displayTitle(item.title)} tone={tone}/>{item.body?<PrintText className={css.prose} id={`${item.id}:body`} label={`${item.title} 내용`} value={item.body} onChange={v=>text('body',v)}/>:null}</Scope>;
+ const {text}=useEdit(item),prayer=sectionFor(item)==='기도';
+ return <Scope item={item}><Band title={displayTitle(item.title)} tone={tone}/>{item.body?<PrintText className={css.prose} id={`${item.id}:body`} label={`${item.title} 내용`} value={item.body} auto={prayer?trailingReference(item.body):undefined} onChange={v=>text('body',v)}/>:null}</Scope>;
 }
 function NewsEntry({item,account}:{item:BulletinItem;account:boolean}){
  const {rows,cell,text}=useEdit(item);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {defaultOrderRows,volunteerDefaults,shiftPrayerRows,defaultOfferingRows,fixedOrderCell,removeContentRow} from '../lib/bulletin-defaults.mjs';
+import {defaultOrderRows,volunteerDefaults,shiftPrayerRows,defaultOfferingRows,fixedOrderCell,removeContentRow,cleaningNames,bracketTitle,unbracketTitle} from '../lib/bulletin-defaults.mjs';
 test('weekly template distinguishes fixed liturgy and mutable values; dates cross months and years',()=>{
  assert.match(defaultOrderRows[0][0],/^↑/);assert.equal(defaultOrderRows.filter(row=>row[2]==='다 같이').length,6);assert.equal(defaultOrderRows.filter(row=>row[2]==='인도자').length,2);assert.equal(defaultOrderRows.find(row=>row[0]==='봉헌 & 기도')[1],'헌금은 헌금함에 하시면 됩니다');assert.equal(fixedOrderCell(['신앙고백','사도신경','다 같이'],1),true);assert.equal(fixedOrderCell(['찬송','비전','다 같이'],1),false);assert.equal(fixedOrderCell(['묵상기도','','다 같이'],1),true);
  assert.deepEqual(volunteerDefaults('2026-11-01'),[['교회 청소','','11/7'],['기도 인도','','11/8']]);assert.deepEqual(volunteerDefaults('2026-12-27'),[['교회 청소','','1/2'],['기도 인도','','1/3']]);assert.ok(defaultOfferingRows.every(row=>row[1]===''));
@@ -44,4 +44,13 @@ test('지난주에 고친 평일 날짜는 다음 주로 가져와도 유지된�
  const source=[['12/20','A','1팀'],['12/25','성탄','2팀'],['12/27','B','3팀'],['12/31','송구영신','4팀'],['1/3','C','5팀']];
  assert.deepEqual(shiftPrayerRows(source,'2026-12-27','2026-12-20'),[['12/27','B','3팀'],['12/31','송구영신','4팀'],['1/3','C','5팀'],['1/10','',''],['1/17','','']]);
  assert.deepEqual(shiftPrayerRows(source,'2026-12-20','2026-12-13').map(r=>r[0]),['12/20','12/25','12/27','12/31','1/3']);
+});
+
+test('last week’s cleaner is carried over with commas, and sermon titles get brackets',()=>{
+ const items=[{title:'다음 주 봉사위원',content:{rows:[['교회 청소','가 목사\n나 사모','1/2']]}}];
+ assert.equal(cleaningNames(items),'가 목사, 나 사모');
+ assert.equal(cleaningNames([{...items[0],content:{...items[0].content,disabledRows:[0]}}]),'');
+ assert.equal(bracketTitle('두 노인 이야기'),'< 두 노인 이야기 >');
+ assert.equal(bracketTitle('〈은혜〉'),'〈은혜〉');
+ assert.equal(unbracketTitle('< 두 노인 이야기 >'),'두 노인 이야기');
 });

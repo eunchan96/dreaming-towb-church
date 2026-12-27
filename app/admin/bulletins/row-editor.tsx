@@ -1,5 +1,5 @@
 'use client';
-import {useRef,useState,type InputHTMLAttributes,type PointerEvent} from 'react';
+import {useRef,useState,type InputHTMLAttributes} from 'react';
 import type {BulletinItem,BlockContent} from '@/lib/bulletins';
 import {offeringTotal} from '@/lib/bulletins';
 import {sectionFor,worshipRows,moveRow,offeringSummary,offeringRows} from '@/lib/bulletin-editor';
@@ -8,6 +8,7 @@ import GrowingTextarea from './growing-textarea';
 import EditableText,{type EditableTextHandle} from './editable-text';
 import AdminIcon from '../admin-icons';
 import {MonthPicker} from '../calendar';
+import {useDragSort} from './use-drag-sort';
 import css from './row-editor.module.css';
 const strip=(value:string)=>value.replace(/^\s*↑\s*/,'');
 type Props={onImported?:()=>void;item:BulletinItem;previous?:BulletinItem;volunteerHints?:Record<string,string>;onChange:(content:BlockContent,body?:string)=>void};
@@ -35,13 +36,11 @@ function LeaderCell({value,label,fixed,required,disabled,onChange}:{value:string
 export default function RowEditor({item,previous,volunteerHints,onChange,onImported}:Props){
  const order=item.kind==='worship'&&sectionFor(item)==='예배 순서',staff=/섬기는 이들/.test(item.title),volunteer=/봉사위원/.test(item.title),offering=item.kind==='offering';
  const content=order?worshipRows(item):offering?offeringRows(item.content??{}):item.content??{},rows=content.rows??[],prior=previous?(order?worshipRows(previous):offering?offeringRows(previous.content??{}):previous.content??{}):{};
- const root=useRef<HTMLDivElement>(null),source=useRef<number|null>(null),target=useRef<number|null>(null),[over,setOver]=useState<number|null>(null),[status,setStatus]=useState(''),[active,setActive]=useState<number|null>(null);
+ const root=useRef<HTMLDivElement>(null),[status,setStatus]=useState(''),[active,setActive]=useState<number|null>(null);
  function change(next:BlockContent){onChange(next,order?'':undefined);}
  function update(index:number,column:number,value:string){change({...content,rows:rows.map((r,i)=>i===index?Array.from({length:offering?2:3},(_,j)=>j===column?(column===0&&/^\s*↑/.test(r[0]??'')?'↑ '+value:value):r[j]??''):r)});}
  function move(from:number,to:number){if(from===to||to<0||to>=rows.length)return;change(moveRow(content,from,to));setStatus(`${from+1}행을 ${to+1}행으로 이동했습니다.`);requestAnimationFrame(()=>root.current?.querySelector<HTMLButtonElement>(`[data-row="${to}"] [data-handle]`)?.focus());}
- function start(index:number,e:PointerEvent<HTMLButtonElement>){if(e.button!==0)return;source.current=index;target.current=index;e.currentTarget.setPointerCapture(e.pointerId);}
- function drag(e:PointerEvent<HTMLButtonElement>){if(source.current===null)return;const node=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-row]');if(node&&root.current?.contains(node)){target.current=Number(node.dataset.row);setOver(target.current);}}
- function end(){if(source.current!==null&&target.current!==null)move(source.current,target.current);source.current=null;target.current=null;setOver(null);}
+ const dragHandlers=useDragSort(root,'[data-row]',move);
  function importRow(index:number,from:number){const row=prior.rows?.[from];if(!row)return;change({...content,rows:rows.map((r,i)=>i===index?[...row]:r),disabledRows:[...(content.disabledRows??[]).filter(i=>i!==index),...(prior.disabledRows?.includes(from)?[index]:[])],...(order?{fullRows:[...(content.fullRows??[]).filter(i=>i!==index),...(prior.fullRows?.includes(from)?[index]:[])]}:{})});onImported?.();}
  const picker=useRef<HTMLDialogElement>(null),returnTo=useRef<HTMLElement|null>(null),[picking,setPicking]=useState(0);
  function closePicker(){picker.current?.close();returnTo.current?.focus();}
@@ -50,8 +49,8 @@ export default function RowEditor({item,previous,volunteerHints,onChange,onImpor
  return <div ref={root} className={css.editor} data-order={order}>
   {offering?<div className={css.month}><MonthPicker label="헌금 집계 월" value={content.month??''} onChange={month=>change({...content,month})}/></div>:null}
   {rows.map((row,index)=>{const disabled=content.disabledRows?.includes(index)??false,full=content.fullRows?.includes(index)??false,from=full?(prior.fullRows?.[0]??(prior.rows?.length?0:-1)):(prior.rows?.findIndex(r=>rowIdentity(r[0])===rowIdentity(row[0]))??-1);
-   return <div key={index} data-row={index} data-order={order} data-full={full} data-disabled={disabled} data-over={over===index} data-active={active===index||undefined} data-columns={columns.length} className={css.row} onClick={()=>setActive(index)}>
-    <button type="button" data-handle className={css.handle} aria-label={`${item.title} ${index+1}행 이동`} title="드래그하거나 위아래 방향키로 이동" onKeyDown={e=>{if(['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();move(index,index+(e.key==='ArrowUp'?-1:1));}}} onPointerDown={e=>start(index,e)} onPointerMove={drag} onPointerUp={end} onPointerCancel={()=>{source.current=null;target.current=null;setOver(null);}}><AdminIcon name="grip" size={16}/></button>
+   return <div key={index} data-row={index} data-order={order} data-full={full} data-disabled={disabled} data-active={active===index||undefined} data-columns={columns.length} className={css.row} onClick={()=>setActive(index)}>
+    <button type="button" data-handle className={css.handle} aria-label={`${item.title} ${index+1}행 이동`} title="드래그하거나 위아래 방향키로 이동" onKeyDown={e=>{if(['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();move(index,index+(e.key==='ArrowUp'?-1:1));}}} {...dragHandlers(index)}><AdminIcon name="grip" size={16}/></button>
     {order?<button type="button" className={css.standing} aria-pressed={/^\s*↑/.test(row[0]??'')} disabled={disabled} aria-label={`${item.title} ${index+1}행 일어서서`} title="일어서서 표시" onClick={()=>change({...content,rows:rows.map((r,i)=>i===index?[`${/^\s*↑/.test(row[0])?'':'↑ '}${strip(row[0])}`,...r.slice(1)]:r)})}>↑</button>:null}
     {full?<div className={css.full}><EditableText value={strip(row[0]??'')} label={`${item.title} ${index+1}행 내용 수정`} disabled={disabled} onChange={value=>update(index,0,value)}/></div>
     :order?<div className={css.liturgy}>
