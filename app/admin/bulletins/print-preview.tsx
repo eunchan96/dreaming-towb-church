@@ -25,7 +25,7 @@ export function defaultPage(item: SavedBulletin["items"][number]) {
   return 4;
 }
 const pageTitles = ["표지", "예배", "묵상과 기도", "교회 소식"];
-function PrintPreviewContent({ draft, dirty, onClose, pages, onPagesChange,onReplace,onEdit }: { draft: SavedBulletin; dirty: boolean; onClose: () => void; pages: Record<string, number>; onPagesChange: (pages: Record<string, number>) => void;onReplace:(item:BulletinItem)=>void;onEdit?:()=>void }) {
+function PrintPreviewContent({ draft, dirty, onClose, pages, onPagesChange,onReplace,onRestore,onEdit }: { draft: SavedBulletin; dirty: boolean; onClose: () => void; pages: Record<string, number>; onPagesChange: (pages: Record<string, number>) => void;onReplace:(item:BulletinItem)=>void;onRestore:(items:BulletinItem[])=>void;onEdit?:()=>void }) {
   const {fields,settings,settingsStatus,retry}=useChurchContent();
   const statusRef=useRef(settingsStatus);useEffect(()=>{statusRef.current=settingsStatus;},[settingsStatus]);
   const items=useScheduledItems(presentationItems(draft.items),true);
@@ -143,7 +143,7 @@ function PrintPreviewContent({ draft, dirty, onClose, pages, onPagesChange,onRep
   // 좋은 소식 entries move together in the layout panel.
   const layoutRows = [...presentationItems(draft.items).filter(item=>!isNewsItem(item)&&item.kind!=="offering").map(item=>({ id:item.id, label:displayTitle(item.title)||"주보 항목", ids:[item.id], item })), ...(draft.items.some(isNewsItem)?[{ id:"news", label:"좋은 소식", ids:draft.items.filter(isNewsItem).map(item=>item.id), item:draft.items.find(isNewsItem)! }]:[])];
   const editable = draft.status === "draft";
-  return createPortal(<PrintEditorProvider bulletinId={draft.id} editable={editable} onReplace={item=>{if(draft.status==="draft"&&draft.items.some(original=>original.id===item.id))onReplace(item);}}><div ref={root} tabIndex={-1} className={`${styles.overlay} ${overflowPages.length ? styles.badLayout : ""}`} role="dialog" aria-modal="true" aria-label="관리자 인쇄 미리보기">
+  return createPortal(<PrintEditorProvider bulletinId={draft.id} editable={editable} items={draft.items} onRestore={items=>{if(draft.status==="draft")onRestore(items);}} onReplace={item=>{if(draft.status==="draft"&&draft.items.some(original=>original.id===item.id))onReplace(item);}}><div ref={root} tabIndex={-1} className={`${styles.overlay} ${overflowPages.length ? styles.badLayout : ""}`} role="dialog" aria-modal="true" aria-label="관리자 인쇄 미리보기">
     <header className={styles.topbar}>
       <button type="button" className={styles.closeButton} aria-label="미리보기 닫기" title="닫기" onClick={onClose}><AdminIcon name="back" size={20}/></button>
       <div className={styles.topTitle}><h2 id="print-title">인쇄 미리보기</h2><p>{issueLabel(draft.issueNumber,draft.specialName)} · {draft.serviceDate.replaceAll("-", ". ")} · A4 가로 반접지</p></div>
@@ -166,7 +166,7 @@ function PrintPreviewContent({ draft, dirty, onClose, pages, onPagesChange,onRep
           <p className={styles.sheetLabel}>{side.label}</p>
           <div className={styles.sheet} data-sheet data-theme={themeOf(draft.theme).key} aria-label={side.label}>{side.pages.map(number => <section className={styles.panel} key={number} aria-label={`${number}면`} data-page={number} data-overflow={overflowPages.includes(number)}>
             <div className={styles.panelBody} data-print-panel={number}><div data-print-content className={styles.panelContent}>
-              <PaperBlocks items={items.filter(item=>pageOf(item)===number)} meta={draft}
+              <PaperBlocks items={items.filter(item=>pageOf(item)===number)} meta={draft} theme={draft.theme}
                 memo={number===3?<Memo item={draft.items.find(item=>item.title.trim()==="메모")}/>:undefined}
 />
             </div>{number===4?<div className={styles.panelFooter} data-print-footer><ChurchInfo item={draft.items.find(item=>item.title.trim()==="교회 안내")} name={fields?.name||"꿈꾸는좋은교회"} address={fields?.address||CHURCH_ADDRESS} phone={fields?.phone||CHURCH_PHONE}/></div>:null}</div>

@@ -14,9 +14,10 @@
 
 .prose { white-space: pre-wrap; line-height: 1.75; color: #4a4036; }
 .attribution { text-align: right; margin-top: .3em; color: #5a4d3e; }
-.attribution::before { content: '< '; }
-.attribution::after { content: ' >'; }
-.attribution[data-empty=true]::before, .attribution[data-empty=true]::after { content: none; }
+.attribution { display: flex; justify-content: flex-end; align-items: baseline; gap: .25em; }
+.attribution[data-align=left] { justify-content: flex-start; }
+.attribution[data-align=center] { justify-content: center; }
+.attributionName { min-width: 3em; text-align: center; }
 
 /* Cover (1면) */
 .cover { display: flex; flex-direction: column; min-height: 100%; gap: 1em; }
@@ -81,8 +82,6 @@
 .torahRow:last-child { border-bottom: 0; }
 .torahHead { display: grid; align-content: center; justify-items: center; gap: .1em; padding: .35em; border-right: 1px solid var(--t-strong-line, #5d5348); text-align: center; }
 .torahHead > span { color: var(--t-green, #0b7d38); }
-.torahHead > span::before { content: '< '; }
-.torahHead > span::after { content: ' >'; }
 .reference { color: var(--t-red, #e0261b); font-weight: 600; }
 .verse { padding: .35em .6em; line-height: 1.75; color: var(--t-gold-ink, #8a6a12); white-space: pre-wrap; }
 .subTitle { margin: .4em 0 .2em !important; font-size: 1.05em !important; font-weight: 700 !important; }
@@ -92,9 +91,9 @@
 .memo p { margin: 0; white-space: pre-wrap; }
 
 /* 좋은 소식 */
-.news { list-style: none; counter-reset: news; margin: 0; padding: 0 .2em; display: grid; gap: .3em; }
-.news > li { counter-increment: news; display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: .35em; align-items: start; line-height: 1.7; }
-.news > li::before { content: counter(news) '.'; color: #3d342b; }
+.news { list-style: none; margin: 0; padding: 0 .2em; display: grid; gap: .3em; }
+.news > li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: .35em; align-items: start; line-height: 1.7; }
+.newsNo { color: #3d342b; }
 .tag { color: #3d342b; white-space: nowrap; }
 .news > li > div { min-width: 0; display: grid; gap: .1em; white-space: pre-wrap; }
 .prayer { width: auto; border-collapse: collapse; margin: 0 0 .15em; font-size: .92em; }
@@ -541,8 +540,6 @@ small.churchLine { font-size: .88em; }
 [data-theme^="modern"] .news { padding: 0; gap: 0; }
 [data-theme^="modern"] .news > li { grid-template-columns: 5.6em minmax(0, 1fr); gap: .8em; padding: .28em 0; border-bottom: 1px solid var(--m-rule2); line-height: 1.55; }
 [data-theme^="modern"] .news > li:last-child { border-bottom: 0; }
-[data-theme^="modern"] .news > li::before { content: none; }
-[data-theme^="modern"] .tagBr { display: none; }
 [data-theme^="modern"] .tag { color: var(--m-accent); font-weight: 700; white-space: normal; line-height: 1.5; }
 [data-theme^="modern"] .prose { color: var(--m-ink); }
 [data-theme^="modern"] .offering td { border-bottom: 1px solid var(--m-rule2); }
@@ -557,7 +554,6 @@ small.churchLine { font-size: .88em; }
   [data-theme^="modern"] .orderTitle { font-size: 1.35em !important; }
 }
 
-.tagBr { display: inline; }
 @container (max-width: 560px) {
   .flow[data-theme^="modern"] .news > li { grid-template-columns: minmax(0, 1fr); gap: .1em; }
   .flow[data-theme^="modern"] .news > li > .tag { grid-column: 1; }
@@ -565,8 +561,6 @@ small.churchLine { font-size: .88em; }
 }
 
 /* 모던 다듬기: 꺾쇠 제거, 토라&토브 선 색, 헌금 머리글, 웹 섹션 간격 */
-[data-theme^="modern"] .torahHead > span::before, [data-theme^="modern"] .torahHead > span::after,
-[data-theme^="modern"] .attribution::before, [data-theme^="modern"] .attribution::after { content: none; }
 [data-theme^="modern"] .attribution { color: var(--m-muted); }
 [data-theme^="modern"] .torah { border-top: 1px solid var(--m-rule); border-bottom: 1px solid var(--m-rule); }
 [data-theme^="modern"] .torahRow { border-bottom: 1px solid var(--m-rule2); }
