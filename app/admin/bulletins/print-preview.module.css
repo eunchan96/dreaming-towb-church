@@ -11,8 +11,12 @@
 .panel[data-page="3"] .panelContent{flex:1;display:flex;flex-direction:column}
 .panelBody img{max-height:120mm}
 .printText{white-space:pre-wrap;overflow-wrap:anywhere;min-height:1em;outline:none;border-radius:2px}
-.printText[contenteditable="plaintext-only"]:hover{background:#fff4d680;box-shadow:0 0 0 1px #e2c27a}
-.printText:focus{background:#fff6dc;box-shadow:0 0 0 1px #c9a24a}
+/* 편집 표시는 칸 안쪽에 그린다(바깥 테두리는 면 맨 위에서 잘린다). */
+.printText[contenteditable="plaintext-only"]:hover,.overlay .printText[data-print-field]:hover{background:#fff4d680;box-shadow:inset 0 0 0 1px #e2c27a}
+.printText:focus,.overlay .printText[data-print-field]:focus{background:#fff6dc;box-shadow:inset 0 0 0 1px #c9a24a}
+.printText:where(.printInline){min-height:0;white-space:inherit;overflow-wrap:inherit}
+:where(.printInline){display:inline-block}
+.printFill{display:block}
 .printText[data-empty=true]{min-height:1px}
 .printText[data-empty=true]:focus{min-height:1em}
 .blockedPrint{display:none}

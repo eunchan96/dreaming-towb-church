@@ -314,9 +314,15 @@ function inner(el: Element, frame: Frame): Block[] {
   if (isMedia(el)) { const p = mediaParagraph(el, frame); return p ? [p] : []; }
   if (el.classList.contains(paper.spreadText)) {
     // 균등 배치 글자(한 글자씩 벌린 span들) → Word의 '균등 분할' 문단
-    const text = (el.textContent ?? '').replace(/\s+/g, ''), style = runStyle(el.firstElementChild ?? el);
-    const run = { ...style, text }; fitSpacing(el.firstElementChild ?? el, run, text, .45);
-    const p = paragraph(el, frame, undefined, [...text].length > 1 ? 'distribute' : 'center', [run]);
+    // 글자별 서식이 있을 수 있어, 같은 모양끼리 묶어 run을 만든다.
+    const groups: { el: Element; style: TextRunModel; text: string }[] = [];
+    for (const char of el.children) {
+      const text = (char.textContent ?? '').replace(/\s+/g, ''); if (!text) continue;
+      const style = runStyle(char), last = groups.at(-1);
+      if (last && JSON.stringify(last.style) === JSON.stringify(style)) last.text += text; else groups.push({ el: char, style, text });
+    }
+    const runs = groups.map(group => { const run = { ...group.style, text: group.text }; fitSpacing(group.el, run, group.text, .45); return run; });
+    const p = paragraph(el, frame, undefined, groups.reduce((n, group) => n + [...group.text].length, 0) > 1 ? 'distribute' : 'center', runs);
     return p ? [p] : [];
   }
   if (rowLayout(el, cs)) return [layoutTable(el, frame)];

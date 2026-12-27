@@ -61,7 +61,7 @@ export default function PublicPrint({ bulletin, onDone, onError }: { bulletin: P
       <div className={styles.stage}><div className={styles.canvas}><div className={styles.paper} style={{ zoom: 1 }}>{sides.map(side => <div key={side.label} className={styles.sheetWrap}>
         <div className={styles.sheet} data-sheet data-theme={themeOf(bulletin.theme).key}>{side.pages.map(number => <section className={styles.panel} key={number} data-page={number}>
           <div className={styles.panelBody} data-print-panel={number}><div data-print-content className={styles.panelContent}>
-            <PaperBlocks items={items.filter(item => pageOf(item) === number)} meta={meta} memo={number === 3 ? <Memo item={memo} /> : undefined} />
+            <PaperBlocks theme={bulletin.theme} items={items.filter(item => pageOf(item) === number)} meta={meta} memo={number === 3 ? <Memo item={memo} /> : undefined} />
           </div>{number === 4 ? <div className={styles.panelFooter} data-print-footer><ChurchInfo item={church} name={fields?.name || "꿈꾸는좋은교회"} address={fields?.address || CHURCH_ADDRESS} phone={fields?.phone || CHURCH_PHONE} /></div> : null}</div>
         </section>)}</div>
       </div>)}</div></div></div>

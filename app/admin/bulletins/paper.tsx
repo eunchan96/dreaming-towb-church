@@ -1,7 +1,7 @@
 'use client';
 import {themeOf} from '@/lib/bulletin-themes';
 import Image from 'next/image';
-import {Fragment,useContext,type ReactNode} from 'react';
+import {createContext,Fragment,useContext,type ReactNode} from 'react';
 import type {BulletinItem,BlockContent} from '@/lib/bulletins';
 import {offeringTotal} from '@/lib/bulletins';
 import {issueLabel} from '@/lib/special-issue';
@@ -22,6 +22,10 @@ import css from './paper.module.css';
 export type PaperMeta={serviceDate:string;issueNumber:number;specialName?:string|null};
 type Tone='orange'|'gold'|'yellow'|'olive'|'green'|'lime';
 const strip=(value:string)=>value.replace(/^\s*↑\s*/,'');
+/** 모던 테마는 꺾쇠·번호를 쓰지 않는다. */
+const Modern=createContext(false);
+/** 고정 글자(띠 제목·꼬리표·머리글 등). 글은 그대로이고 인쇄 서식만 바꿀 수 있다. 서식 도구 밖에서는 글자만 나온다. */
+function Label({id,value,fill}:{id:string;value:string;fill?:boolean}){return <PrintText inline fill={fill} id={id} label={value} value={value}/>;}
 
 /** Word-style 균등 배치: shows characters spread across the cell; the real text appears while editing. */
 function Spread({value,className,children,id}:{value:string;className:string;children:ReactNode;id?:string}){
@@ -30,7 +34,7 @@ function Spread({value,className,children,id}:{value:string;className:string;chi
  return <span className={`${css.spread} ${className}`} data-aligned={aligned||undefined}>{children}<span className={css.spreadText} aria-hidden="true">{chars.map((c,i)=><span key={i} style={c.style?markCss(c.style):undefined}>{c.char}</span>)}</span></span>;
 }
 
-export function Band({title,tone}:{title:string;tone:Tone}){return <h3 className={css.band} data-tone={tone}><span>{title}</span></h3>;}
+export function Band({title,tone,id}:{title:string;tone:Tone;id?:string}){return <h3 className={css.band} data-tone={tone}><span><Label id={id??`band:${title}`} value={title}/></span></h3>;}
 
 function useEdit(item:BulletinItem){
  const context=useContext(PrintContext),order=item.kind==='worship'&&sectionFor(item)==='예배 순서';
@@ -54,7 +58,7 @@ function Cover({items,meta}:{items:BulletinItem[];meta:PaperMeta}){
  return <div className={css.cover}>
   <div className={css.coverHead}>
    <div className={css.coverLines}>{texts.map(item=><CoverTitle key={item.id} item={item}/>)}</div>
-   <div className={css.coverMeta}><p>{longDate(meta.serviceDate)}</p><p>{issueLabel(meta.issueNumber,meta.specialName)}</p></div>
+   <div className={css.coverMeta}><p><Label fill id="cover:date" value={longDate(meta.serviceDate)}/></p><p><Label fill id="cover:issue" value={issueLabel(meta.issueNumber,meta.specialName)}/></p></div>
   </div>
   <div className={css.coverImages}>{images.map(item=><Scope key={item.id} item={item}><BulletinImageView key={item.content!.assetId} id={item.content!.assetId!} alt={item.content?.alt??''} editor/></Scope>)}</div>
   <div className={css.coverMark}><Image className={css.coverLogo} src="/brand/church-logo-wide-print.png" width={1400} height={468} alt="꿈꾸는좋은교회" unoptimized/></div>
@@ -65,13 +69,14 @@ function CoverTitle({item}:{item:BulletinItem}){
  return <Scope item={item}>{lines.map((line,i)=><PrintText key={i} id={`${item.id}:title:${i}`} className={css.coverLine} label={`${displayTitle(item.title)} 제목${lines.length>1?` ${i+1}줄`:''}`} value={line} maxLength={99} onChange={value=>text('title',lines.map((old,j)=>j===i?value:old).join('\n'))}/>)}</Scope>;
 }
 
-function Order({item}:{item:BulletinItem}){
- const {content,rows,field,cell}=useEdit(item),title=/^예배 순서$/.test(item.title.trim())?'주일 하늘보좌 예배':displayTitle(item.title);
- return <Scope item={item}><h3 className={css.orderTitle}><Image className={css.wing} src="/brand/wing-left.png" width={168} height={116} alt="" unoptimized/><span>{title}</span><Image className={css.wing} src="/brand/wing-right.png" width={168} height={117} alt="" unoptimized/></h3>
+function Order({item,meta}:{item:BulletinItem;meta:PaperMeta}){
+ // 평일 특별 예배는 주일이 아니므로 예배 이름을 제목으로 쓴다. 인쇄 미리보기에서 고칠 수 있다.
+ const {content,rows,field,cell}=useEdit(item),title=/^예배 순서$/.test(item.title.trim())?meta.specialName?.trim()||'주일 하늘보좌 예배':displayTitle(item.title);
+ return <Scope item={item}><h3 className={css.orderTitle}><Image className={css.wing} src="/brand/wing-left.png" width={168} height={116} alt="" unoptimized/><span><PrintText inline override id={`${item.id}:heading`} label="예배 제목" value={title} maxLength={100}/></span><Image className={css.wing} src="/brand/wing-right.png" width={168} height={117} alt="" unoptimized/></h3>
   <div className={css.order}>{rows.map(({row,i})=>content.fullRows?.includes(i)
    ?<PrintText key={i} className={css.orderIntro} id={`${item.id}:row:${i}:0`} label={`${item.title} ${i+1}행 내용`} value={row[0]} maxLength={500} onChange={value=>cell(i,0,value)}/>
    :<div key={i} className={css.orderRow} data-order-row data-blank={row.every(cell=>!cell?.trim())||undefined} data-emph={/^성경봉독$/.test(rowIdentity(row[0]))?'scripture':/^말씀선포$/.test(rowIdentity(row[0]))?'sermon':undefined}>
-     <span className={css.stand}>{/^\s*↑/.test(row[0])?'↑':''}</span>
+     <span className={css.stand}>{/^\s*↑/.test(row[0])?<Label id={`${item.id}:row:${i}:stand`} value="↑"/>:''}</span>
      <Spread className={css.orderName} id={`${item.id}:row:${i}:0`} value={strip(row[0])}><PrintText id={`${item.id}:row:${i}:0`} label={`${item.title} ${i+1}행 1열`} value={strip(row[0])} maxLength={500} onChange={value=>cell(i,0,(/^\s*↑/.test(row[0])?'↑ ':'')+value)}/></Spread>
      <span className={css.leader}><i/>{row[1]?<><PrintText className={css.orderWhat} id={`${item.id}:row:${i}:1`} label={`${item.title} ${i+1}행 2열`} value={row[1]} maxLength={500} onChange={value=>cell(i,1,value)}/><i/></>:null}</span>
      <Spread className={css.orderWho} id={`${item.id}:row:${i}:2`} value={row[2]??''}><PrintText id={`${item.id}:row:${i}:2`} label={`${item.title} ${i+1}행 3열`} value={row[2]??''} maxLength={500} onChange={value=>cell(i,2,value)}/></Spread>
@@ -102,9 +107,10 @@ function scheduleLabel(label:string){
  return label;
 }
 const timeOnly=(value:string)=>value.match(/(오전|오후|저녁|새벽|밤)\s*\d{1,2}:\d{2}\s*$/)?.[0]??value;
+type ScheduleCell=[string,string,string?];
 /** 예배 안내 표(넓은 화면 3열, 좁은 화면 2열). 주간 주보와 특별 순서지가 같은 모양을 쓴다. 각 칸은 [이름, 시각]. */
-export function ScheduleGrid({columns,narrow}:{columns:[string,string][][];narrow:[string,string][][]}){
- const cells=(column:[string,string][])=>column.map(([label,time],i)=><Fragment key={i}><span className={css.scheduleLabel}>{label}</span><span className={css.scheduleTime}>{time}</span></Fragment>);
+export function ScheduleGrid({columns,narrow}:{columns:ScheduleCell[][];narrow:ScheduleCell[][]}){
+ const cells=(column:ScheduleCell[])=>column.map(([label,time,key=label],i)=><Fragment key={i}><span className={css.scheduleLabel}><Label id={`schedule:${key}:label`} value={label}/></span><span className={css.scheduleTime}><Label id={`schedule:${key}:time`} value={time}/></span></Fragment>);
  return <><div className={css.schedule}>{columns.map((column,index)=><div key={index} className={css.scheduleColumn}>{cells(column)}</div>)}</div>
   <div className={css.scheduleNarrow} style={{'--rows':Math.max(...narrow.map(column=>column.length),1)} as React.CSSProperties}>{narrow.map((column,index)=><div key={index} className={css.scheduleColumn}>{cells(column)}</div>)}</div></>;
 }
@@ -118,7 +124,7 @@ function Schedule({item}:{item:BulletinItem}){
  // Narrow web layout: two columns (주일·금요·새벽 | 학생·월삭) with short names.
  const narrow=[[...columns[0],...[...columns[2]].sort((a,b)=>Number(/새벽/.test(a.row[0]))-Number(/새벽/.test(b.row[0])))],columns[1]];
  const shortLabel=(label:string)=>{const name=label.replace(/\s+/g,'');return /주일|하늘보좌/.test(name)&&!/오후/.test(name)?'주일 예배':/월삭/.test(name)?'월삭 예배':/^(새벽|금요)예배$/.test(name)?name.replace('예배',' 예배'):label;};
- return <Scope item={item}><Band title="예배 안내" tone="olive"/><ScheduleGrid columns={columns.map(column=>column.map(({row})=>[scheduleLabel(row[0]),timeOnly(row[1]??'')] as [string,string]))} narrow={narrow.map(column=>column.map(({row})=>[shortLabel(row[0]),timeOnly(row[1]??'')] as [string,string]))}/></Scope>;
+ return <Scope item={item}><Band title="예배 안내" tone="olive"/><ScheduleGrid columns={columns.map(column=>column.map(({row,i})=>[scheduleLabel(row[0]),timeOnly(row[1]??''),String(i)] as ScheduleCell))} narrow={narrow.map(column=>column.map(({row,i})=>[shortLabel(row[0]),timeOnly(row[1]??''),String(i)] as ScheduleCell))}/></Scope>;
 }
 function Volunteers({item}:{item:BulletinItem}){
  const {rows,cell}=useEdit(item);
@@ -132,12 +138,12 @@ function Support({item}:{item:BulletinItem}){
  </div></Scope>;
 }
 function Guide({item}:{item:BulletinItem}){
- const {content,text,field}=useEdit(item);
- return <Scope item={item}><Band title={displayTitle(item.title)} tone="yellow"/><PrintText className={css.prose} id={`${item.id}:body`} label={`${item.title} 내용`} value={item.body} onChange={v=>text('body',v)}/>{<PrintText className={css.attribution} id={`${item.id}:attribution`} label="묵상 담당" value={content.attribution??''} maxLength={200} onChange={v=>field('attribution',v)}/>}</Scope>;
+ const {content,text,field}=useEdit(item),brackets=!useContext(Modern)&&!!content.attribution,align=useContext(PrintContext).formats[`${item.id}:attribution`]?.align;
+ return <Scope item={item}><Band title={displayTitle(item.title)} tone="yellow"/><PrintText className={css.prose} id={`${item.id}:body`} label={`${item.title} 내용`} value={item.body} onChange={v=>text('body',v)}/><div className={css.attribution} data-align={align}>{brackets?<Label id={`${item.id}:attribution:open`} value="<"/>:null}<PrintText className={css.attributionName} id={`${item.id}:attribution`} label="묵상 담당" value={content.attribution??''} maxLength={200} onChange={v=>field('attribution',v)}/>{brackets?<Label id={`${item.id}:attribution:close`} value=">"/>:null}</div></Scope>;
 }
 function TorahRow({item}:{item:BulletinItem}){
- const {content,text,field}=useEdit(item);
- return <div className={css.torahRow} data-print-item={item.id}><div className={css.torahHead}><span>{displayTitle(item.title)}</span><PrintText className={css.reference} id={`${item.id}:reference`} label={`${displayTitle(item.title)} 본문`} value={content.reference??''} maxLength={500} onChange={v=>field('reference',v)}/></div><PrintText className={css.verse} id={`${item.id}:body`} label={`${item.title} 내용`} value={item.body} onChange={v=>text('body',v)}/></div>;
+ const {content,text,field}=useEdit(item),modern=useContext(Modern);
+ return <div className={css.torahRow} data-print-item={item.id}><div className={css.torahHead}><span><Label id={`${item.id}:head`} value={modern?displayTitle(item.title):`< ${displayTitle(item.title)} >`}/></span><PrintText className={css.reference} id={`${item.id}:reference`} label={`${displayTitle(item.title)} 본문`} value={content.reference??''} maxLength={500} onChange={v=>field('reference',v)}/></div><PrintText className={css.verse} id={`${item.id}:body`} label={`${item.title} 내용`} value={item.body} onChange={v=>text('body',v)}/></div>;
 }
 function Sermon({item}:{item:BulletinItem}){
  const {content,text,field}=useEdit(item);
@@ -149,14 +155,15 @@ function Plain({item,tone='olive'}:{item:BulletinItem;tone?:Tone}){
 }
 function NewsEntry({item,account}:{item:BulletinItem;account:boolean}){
  const {rows,cell,text}=useEdit(item);
- return <div data-print-item={item.id}>{isPrayerGuide(item)?<table className={css.prayer} aria-label="기도･안내" style={{'--cols':rows.length} as React.CSSProperties}><tbody>{['날짜','기도','안내'].map((label,col)=><tr key={label}><th scope="row">{col===0?<span className={css.srOnly}>{label}</span>:label}</th>{rows.map(({row,i})=><td key={i}><PrintText id={`${item.id}:row:${i}:${col}`} label={`기도･안내 ${i+1}열 ${label}`} value={row[col]??''} maxLength={500} onChange={v=>cell(i,col,v)}/></td>)}</tr>)}</tbody></table>:null}
+ return <div data-print-item={item.id}>{isPrayerGuide(item)?<table className={css.prayer} aria-label="기도･안내" style={{'--cols':rows.length} as React.CSSProperties}><tbody>{['날짜','기도','안내'].map((label,col)=><tr key={label}><th scope="row">{col===0?<span className={css.srOnly}>{label}</span>:<Label id={`${item.id}:head:${col}`} value={label}/>}</th>{rows.map(({row,i})=><td key={i}><PrintText id={`${item.id}:row:${i}:${col}`} label={`기도･안내 ${i+1}열 ${label}`} value={row[col]??''} maxLength={500} onChange={v=>cell(i,col,v)}/></td>)}</tr>)}</tbody></table>:null}
   {item.body&&account?(()=>{const lines=accountBody(item).split('\n');
    // One line per account so 온라인 건축헌금 can be green by default; edits rejoin the lines.
    return lines.map((line,n)=><PrintText key={n} className={/건축/.test(line)?css.accountBuilding:undefined} id={`${item.id}:body:${n}`} label={`${item.title} 내용 ${n+1}줄`} value={line} onChange={v=>text('body',lines.map((old,i)=>i===n?v:old).join('\n'))}/>);})()
   :item.body?<PrintText id={`${item.id}:body`} label={`${item.title} 내용`} value={item.body} onChange={v=>text('body',v)}/>:null}</div>;
 }
 function News({items}:{items:BulletinItem[]}){
- return <section className={css.block} data-print-group="news"><Band title="좋은 소식" tone="orange"/><ol className={css.news}>{newsGroups(items).map(group=><li key={group.title} data-prayer={group.entries.some(isPrayerGuide)||undefined}><span className={css.tag}><span className={css.tagBr}>&lt;</span>{group.title}<span className={css.tagBr}>&gt;</span></span><div>{group.entries.map(entry=><NewsEntry key={entry.id} item={entry} account={group.title==='헌금'}/>)}</div></li>)}</ol></section>;
+ const modern=useContext(Modern);
+ return <section className={css.block} data-print-group="news"><Band title="좋은 소식" tone="orange"/><ol className={css.news}>{newsGroups(items).map((group,n)=><li key={group.title} data-prayer={group.entries.some(isPrayerGuide)||undefined}>{modern?null:<span className={css.newsNo}><Label id={`${group.entries[0].id}:no`} value={`${n+1}.`}/></span>}<span className={css.tag}><Label id={`${group.entries[0].id}:tag`} value={modern?group.title:`<${group.title}>`}/></span><div>{group.entries.map(entry=><NewsEntry key={entry.id} item={entry} account={group.title==='헌금'}/>)}</div></li>)}</ol></section>;
 }
 const offeringName=(value:string)=>value.replace(/^온라인\s*[\/·]\s*/,'').trim();
 /** Shared names (주일헌금·십일조…) share one row with 현장/온라인 columns; the rest sit on the right. */
@@ -169,12 +176,12 @@ function Offering({item}:{item:BulletinItem}){
  const halves=pairs.length?null:[rest.slice(0,Math.ceil(rest.length/2)),rest.slice(Math.ceil(rest.length/2))];
  return <Scope item={item}><Band title="헌금 내역" tone="lime"/><div className={css.offering}>
   {halves?halves.filter(h=>h.length).map((half,index)=><table key={index}><tbody>{half.map(entry=><tr key={entry.i}><td>{name(entry)}</td><td>{amount(entry)}</td></tr>)}</tbody></table>)
-  :<><table className={css.offerPairs}><thead><tr><th scope="col"><span className={css.srOnly}>구분</span></th><th scope="col">현장</th><th scope="col">온라인</th></tr></thead><tbody>{pairs.map(pair=><tr key={pair.onsite.i}><td>{name(pair.onsite,pair.online)}</td><td>{amount(pair.onsite)}</td><td>{amount(pair.online)}</td></tr>)}</tbody></table>
-   <table className={css.offerRest}><thead><tr><th scope="col"><span className={css.srOnly}>구분</span></th><th scope="col">{rest.every(({row})=>!/온라인/.test(row[0]))?'현장':rest.every(({row})=>/온라인/.test(row[0]))?'온라인':<span className={css.srOnly}>금액</span>}</th></tr></thead><tbody>{rest.map(entry=><tr key={entry.i}><td>{name(entry)}{/온라인/.test(entry.row[0])&&rest.some(({row})=>!/온라인/.test(row[0]))?<small> 온라인</small>:null}</td><td>{amount(entry)}</td></tr>)}</tbody></table></>}
- </div><p className={css.total}>{offeringSummary(content,item.body)} {offeringTotal(content).toLocaleString('ko-KR')}원</p></Scope>;
+  :<><table className={css.offerPairs}><thead><tr><th scope="col"><span className={css.srOnly}>구분</span></th><th scope="col"><Label fill id={`${item.id}:head:onsite`} value="현장"/></th><th scope="col"><Label fill id={`${item.id}:head:online`} value="온라인"/></th></tr></thead><tbody>{pairs.map(pair=><tr key={pair.onsite.i}><td>{name(pair.onsite,pair.online)}</td><td>{amount(pair.onsite)}</td><td>{amount(pair.online)}</td></tr>)}</tbody></table>
+   <table className={css.offerRest}><thead><tr><th scope="col"><span className={css.srOnly}>구분</span></th><th scope="col">{rest.every(({row})=>!/온라인/.test(row[0]))?<Label fill id={`${item.id}:head:rest`} value="현장"/>:rest.every(({row})=>/온라인/.test(row[0]))?<Label fill id={`${item.id}:head:rest`} value="온라인"/>:<span className={css.srOnly}>금액</span>}</th></tr></thead><tbody>{rest.map(entry=><tr key={entry.i}><td>{name(entry)}{/온라인/.test(entry.row[0])&&rest.some(({row})=>!/온라인/.test(row[0]))?<small> <Label id={`${item.id}:row:${entry.i}:online`} value="온라인"/></small>:null}</td><td>{amount(entry)}</td></tr>)}</tbody></table></>}
+ </div><p className={css.total}><Label fill id={`${item.id}:total`} value={`${offeringSummary(content,item.body)} ${offeringTotal(content).toLocaleString('ko-KR')}원`}/></p></Scope>;
 }
 
-export function Memo({item}:{item?:BulletinItem}){return <section className={`${css.block} ${css.memoBlock}`} data-print-item={item?.id}><Band title="메모" tone="olive"/><div className={css.memo}>{item?.body?<p>{item.body}</p>:null}</div></section>;}
+export function Memo({item}:{item?:BulletinItem}){return <section className={`${css.block} ${css.memoBlock}`} data-print-item={item?.id}><Band title="메모" tone="olive"/><div className={css.memo}>{item?.body?<p><Label fill id={`${item.id}:memo`} value={item.body}/></p>:null}</div></section>;}
 const Pin=()=><svg viewBox="0 0 24 24" width="1.15em" height="1.15em" aria-hidden="true"><path fill="#d8392f" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.6A2.6 2.6 0 1 1 12 6.4a2.6 2.6 0 0 1 0 5.2Z"/></svg>;
 const Phone=()=><svg viewBox="0 0 24 24" width="1.15em" height="1.15em" aria-hidden="true"><path fill="#ef9f12" d="M3 8.5C3 6 6.2 4 12 4s9 2 9 4.5V10a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V8.6a12 12 0 0 0-8 0V10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Zm3.5 4.5h11l1.5 6.5a1 1 0 0 1-1 1.2H6a1 1 0 0 1-1-1.2Zm5.5 1.6a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg>;
 const Youtube=()=><svg viewBox="0 0 24 24" width="1.15em" height="1.15em" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4" fill="#e3242b"/><path fill="#fff" d="m10 9 5 3-5 3Z"/></svg>;
@@ -183,21 +190,21 @@ export function ChurchInfo({name,address,phone,item}:{name:string;address:string
  const clean=address.split(/\r?\n/).filter(line=>!/오시는\s*길/.test(line)).join(' ').replace(/\[[^\]]*오시는\s*길[^\]]*\]/g,'').trim();
  const [main,extra]=(()=>{const m=clean.match(/^(.*?)\s*(\([^)]*\))\s*$/);return m?[m[1],m[2]]:[clean,''];})();
  const lines=main.split(/,\s*/).filter(Boolean);
- return <section className={css.church}><div data-print-item={item?.id}><h3><span>{name.replace(/^꿈꾸는\s*/,'')}</span><svg className={css.heart} viewBox="0 0 24 22" aria-hidden="true"><path fill="#e0262b" d="M12 22 2.4 12.2A6 6 0 0 1 12 4.6a6 6 0 0 1 9.6 7.6Z"/></svg></h3><ul className={css.churchList}>
-  <li><Pin/><span>{lines.map((line,i)=><span key={i} className={css.churchLine}>{line}{i<lines.length-1?',':''}</span>)}{extra?<small className={css.churchLine}>{extra}</small>:null}</span></li>
-  {phone?<li><Phone/><span>{phone}</span></li>:null}
-  <li><Youtube/><span>Youtube [꿈꾸는 좋은교회]</span></li>
+ return <section className={css.church}><div data-print-item={item?.id}><h3><span><Label id="church:name" value={name.replace(/^꿈꾸는\s*/,'')}/></span><svg className={css.heart} viewBox="0 0 24 22" aria-hidden="true"><path fill="#e0262b" d="M12 22 2.4 12.2A6 6 0 0 1 12 4.6a6 6 0 0 1 9.6 7.6Z"/></svg></h3><ul className={css.churchList}>
+  <li><Pin/><span>{lines.map((line,i)=><span key={i} className={css.churchLine}><Label id={`church:address:${i}`} value={`${line}${i<lines.length-1?',':''}`}/></span>)}{extra?<small className={css.churchLine}><Label id="church:extra" value={extra}/></small>:null}</span></li>
+  {phone?<li><Phone/><span><Label id="church:phone" value={phone}/></span></li>:null}
+  <li><Youtube/><span><Label id="church:youtube" value="Youtube [꿈꾸는 좋은교회]"/></span></li>
  </ul></div><Image className={css.map} src="/brand/church-map.png" alt="교회 약도: 행신동 선아빌딩 5층, 중앙로와 충장로 사이" width={788} height={417} unoptimized/></section>;
 }
 
 /** Renders the given items grouped by bulletin section, in the Word bulletin's order. */
-export function PaperBlocks({items,meta,memo,footer,sectionIdPrefix}:{items:BulletinItem[];meta:PaperMeta;memo?:ReactNode;footer?:ReactNode;sectionIdPrefix?:string}){
+export function PaperBlocks({items,meta,memo,footer,sectionIdPrefix,theme}:{items:BulletinItem[];meta:PaperMeta;memo?:ReactNode;footer?:ReactNode;sectionIdPrefix?:string;theme?:string}){
  const visible=items.filter(item=>!item.content?.disabled&&!emptyNews(item)&&!printOnlyItem(item));
  const groups=bulletinSections.map(section=>[section,visible.filter(item=>sectionFor(item)===section)] as [BulletinSection,BulletinItem[]]).filter(([,entries])=>entries.length);
  const memoAt=groups.findIndex(([section])=>section==='기도');
- return <>{groups.map(([section,entries],index)=><Fragment key={section}>{memo&&index===memoAt?memo:null}<div className={css.section} data-section={section} id={sectionIdPrefix?`${sectionIdPrefix}-${bulletinSections.indexOf(section)}`:undefined} tabIndex={sectionIdPrefix?-1:undefined}>
+ return <Modern value={themeOf(theme).key.startsWith('modern')}>{groups.map(([section,entries],index)=><Fragment key={section}>{memo&&index===memoAt?memo:null}<div className={css.section} data-section={section} id={sectionIdPrefix?`${sectionIdPrefix}-${bulletinSections.indexOf(section)}`:undefined} tabIndex={sectionIdPrefix?-1:undefined}>
   {section==='표지'?<Cover items={entries} meta={meta}/>
-  :section==='예배 순서'?entries.map(item=>item.kind==='worship'?<Order key={item.id} item={item}/>:item.kind==='sermon'?<Sermon key={item.id} item={item}/>:<Plain key={item.id} item={item}/>)
+  :section==='예배 순서'?entries.map(item=>item.kind==='worship'?<Order key={item.id} item={item} meta={meta}/>:item.kind==='sermon'?<Sermon key={item.id} item={item}/>:<Plain key={item.id} item={item}/>)
   :section==='예배 안내'?<>{entries.filter(managedSchedule).map(item=><Schedule key={item.id} item={item}/>)}<div className={css.supportGrid}>{entries.filter(item=>!managedSchedule(item)).map(item=><Support key={item.id} item={item}/>)}</div></>
   :section==='묵상 가이드'?entries.map(item=><Guide key={item.id} item={item}/>)
   :section==='토라&토브'?<section className={css.block}><Band title="토라&토브" tone="gold"/><div className={css.torah}>{entries.map(item=><TorahRow key={item.id} item={item}/>)}</div></section>
@@ -205,7 +212,7 @@ export function PaperBlocks({items,meta,memo,footer,sectionIdPrefix}:{items:Bull
   :section==='좋은 소식'?<News items={entries}/>
   :section==='헌금 내역'?entries.map(item=><Offering key={item.id} item={item}/>)
   :entries.map(item=><Plain key={item.id} item={item}/>)}
- </div></Fragment>)}{memo&&memoAt<0?memo:null}{footer}</>;
+ </div></Fragment>)}{memo&&memoAt<0?memo:null}{footer}</Modern>;
 }
 
 /** 각종 예배 안내 always shows the church's current worship times (same source as print). */
@@ -219,5 +226,5 @@ export function useScheduledItems(items:BulletinItem[],addIfMissing:boolean){
 /** Read-only Word-style rendering for the admin detail / web preview — same blocks as print. */
 export function PaperView({items,meta,sectionIdPrefix,addSchedule=false,theme}:{items:BulletinItem[];meta:PaperMeta;sectionIdPrefix?:string;addSchedule?:boolean;theme?:string}){
  const scheduled=useScheduledItems(items,addSchedule);
- return <div className={css.flow} data-theme={themeOf(theme).key}><PaperBlocks items={scheduled} meta={meta} sectionIdPrefix={sectionIdPrefix}/></div>;
+ return <div className={css.flow} data-theme={themeOf(theme).key}><PaperBlocks items={scheduled} meta={meta} sectionIdPrefix={sectionIdPrefix} theme={theme}/></div>;
 }
