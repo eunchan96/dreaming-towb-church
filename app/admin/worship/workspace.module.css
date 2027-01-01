@@ -32,6 +32,7 @@
 .typeChip[data-type=afternoon] { background: #e7ecf3; color: #3d5470; }
 .typeChip[data-type=friday] { background: #efe4ef; color: #6a3f68; }
 .typeChip[data-type=dawn] { background: #e4eedc; color: #3f6b2a; }
+.typeChip[data-type=special] { background: #f7e5df; color: #93402b; }
 .titleLine { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .titleLine strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .titleLine time { flex: none; font-size: 12.5px; color: #6f604a; font-variant-numeric: tabular-nums; }
@@ -46,5 +47,6 @@
 .pagedList .typeChip[data-type=afternoon] { color: #3d5470; }
 .pagedList .typeChip[data-type=friday] { color: #6a3f68; }
 .pagedList .typeChip[data-type=dawn] { color: #3f6b2a; }
+.pagedList .typeChip[data-type=special] { color: #93402b; }
 .pagedList .titleLine.titleLine { min-width: 0; max-width: 100%; }
 .pagedList .titleLine.titleLine strong { max-width: 100%; }

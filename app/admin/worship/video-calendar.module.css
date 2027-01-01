@@ -18,6 +18,7 @@
 .tag[data-type=afternoon] { background: #e7ecf3; color: #3d5470; }
 .tag[data-type=friday] { background: #efe4ef; color: #6a3f68; }
 .tag[data-type=dawn] { background: #e4eedc; color: #3f6b2a; }
+.tag[data-type=special] { background: #f7e5df; color: #93402b; }
 .tag[data-status=draft], .tag[data-status=archived] { opacity: .55; }
 .more { font-size: 11px; color: #6f604a; }
 
