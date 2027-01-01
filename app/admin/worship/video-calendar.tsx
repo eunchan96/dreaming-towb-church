@@ -7,7 +7,7 @@ import btn from '../buttons.module.css';
 import css from './video-calendar.module.css';
 
 const weekdays=['일','월','화','수','목','금','토'];
-const shortName:Record<string,string>={sunday:'주일',afternoon:'오후',friday:'금요',dawn:'새벽'};
+const shortName:Record<string,string>={sunday:'주일',afternoon:'오후',friday:'금요',dawn:'새벽',special:'특별'};
 const dayLabel=(date:string)=>{const [,m,d]=date.split('-').map(Number);const w=weekdays[new Date(`${date}T00:00:00Z`).getUTCDay()];return `${m}월 ${d}일 (${w})`;};
 
 function shift(month:string,delta:number){const [y,m]=month.split('-').map(Number);const d=new Date(Date.UTC(y,m-1+delta,1));return d.toISOString().slice(0,7);}
