@@ -8,8 +8,8 @@ test('a special worship video is registered and shown on its own public page',as
  const user=await db.auth.admin.createUser({email,password,email_confirm:true});if(user.error)throw user.error;
  try{
   expect((await db.from('church_editors').insert({user_id:user.data.user.id})).error).toBeNull();
-  await page.goto('/admin/worship');await page.getByLabel('이메일',{exact:true}).fill(email);await page.getByLabel('비밀번호',{exact:true}).fill(password);await page.getByRole('button',{name:'로그인',exact:true}).click();
-  await page.goto('/admin/worship');
+  await page.goto('/admin/bulletins');await page.getByLabel('이메일',{exact:true}).fill(email);await page.getByLabel('비밀번호',{exact:true}).fill(password);await page.getByRole('button',{name:'로그인',exact:true}).click();
+  await page.getByRole('navigation',{name:'관리 메뉴'}).getByRole('link',{name:'예배 영상 관리',exact:true}).click();
   await page.getByRole('main').getByRole('button',{name:'영상 등록',exact:true}).click();
   await page.getByRole('group',{name:'종류'}).getByRole('button',{name:'특별예배',exact:true}).click();
   await page.getByLabel('링크',{exact:true}).fill(`https://youtu.be/${video}`);
