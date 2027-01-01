@@ -439,6 +439,7 @@ export type Database = {
             "worship_videos": {
                 Row: {
                     "dawn_kinds": (string)[];
+                    "special_kinds": (string)[];
                     "featured": boolean;
                     "id": string;
                     "revision": number;
@@ -452,6 +453,7 @@ export type Database = {
                 ComputedFields: never;
                 Insert: {
                     "dawn_kinds"?: (string)[];
+                    "special_kinds"?: (string)[];
                     "featured"?: boolean;
                     "id"?: string;
                     "revision"?: number;
@@ -464,6 +466,7 @@ export type Database = {
                 };
                 Update: {
                     "dawn_kinds"?: (string)[];
+                    "special_kinds"?: (string)[];
                     "featured"?: boolean;
                     "id"?: string;
                     "revision"?: number;
@@ -700,6 +703,7 @@ export type Database = {
                 };
                 Returns: {
                     "dawn_kinds": (string)[];
+                    "special_kinds": (string)[];
                     "featured": boolean;
                     "id": string;
                     "revision": number;

@@ -9,6 +9,8 @@ export const worshipTypes = [
   { key: 'afternoon', name: '주일오후예배', english: 'AFTERNOON WORSHIP', time: '첫째·셋째 주일 오후 1:00', playlist: 'PLN8Or4tXpI5AW8UwAXghUghYcNlrZGSM3' },
   { key: 'friday', name: '금요예배', english: 'FRIDAY WORSHIP', time: '금요일 저녁 8:45', playlist: 'PLN8Or4tXpI5CT12uRnqPDRcqvzQbgOxO4' },
   { key: 'dawn', name: '새벽예배', english: 'DAWN WORSHIP', time: '새벽 5:25', playlist: 'PLN8Or4tXpI5CrsEEhqK1WqiTnsJsVpugb' },
+  // 성탄절·송구영신처럼 정해진 시간과 재생목록이 없는 예배.
+  { key: 'special', name: '특별예배', english: 'SPECIAL WORSHIP', time: '', playlist: '' },
 ] as const;
 export type WorshipType = typeof worshipTypes[number]['key'];
 export const additionalWorshipTimes = [
