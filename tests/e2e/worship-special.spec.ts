@@ -14,10 +14,16 @@ test('a special worship video is registered and shown on its own public page',as
   await page.getByRole('group',{name:'종류'}).getByRole('button',{name:'특별예배',exact:true}).click();
   await page.getByLabel('링크',{exact:true}).fill(`https://youtu.be/${video}`);
   await page.getByLabel('제목',{exact:true}).fill(title);
+  const kinds=page.getByRole('group',{name:'특별 예배 구분'});
+  await expect(kinds.getByRole('checkbox',{name:'송구영신예배'})).toBeVisible();
+  await kinds.getByRole('checkbox',{name:'성탄절 감사예배'}).check();
+  await kinds.getByLabel('새 구분 이름').fill('창립기념예배');await kinds.getByRole('button',{name:'추가',exact:true}).click();
+  await expect(kinds.getByRole('checkbox',{name:'창립기념예배'})).toBeChecked();
+  await page.screenshot({path:'.local/e-special-kinds.png'});
   await page.getByRole('button',{name:'저장',exact:true}).click();
   await page.getByRole('dialog').getByRole('button',{name:'공개 저장',exact:true}).click();
   const row=page.locator('#video-library li').filter({hasText:title});
-  await expect(row).toContainText('특별예배');
+  await expect(row).toContainText('특별예배');await expect(row).toContainText('창립기념예배');await expect(row).toContainText('성탄절 감사예배');
   await page.screenshot({path:'.local/e-special-admin.png'});
   await page.goto('/worship/special');
   await expect(page.getByRole('navigation',{name:'예배 종류'}).getByRole('link',{name:'특별예배'})).toHaveAttribute('aria-current','page');
