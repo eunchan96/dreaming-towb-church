@@ -63,7 +63,7 @@ function Cover({items,meta}:{items:BulletinItem[];meta:PaperMeta}){
  return <div className={css.cover}>
   <div className={css.coverHead}>
    <div className={css.coverLines}>{texts.map(item=><CoverTitle key={item.id} item={item}/>)}</div>
-   <div className={css.coverMeta}><p><Label fill id="cover:date" value={longDate(meta.serviceDate)}/></p><p><Label fill id="cover:issue" value={issueLabel(meta.issueNumber,meta.specialName)}/></p></div>
+   <div className={css.coverMeta}><p><Label fill id="cover:date" value={longDate(meta.serviceDate)}/></p><p><PrintText inline fill override id="cover:issue" label={issueLabel(meta.issueNumber,meta.specialName)} value={issueLabel(meta.issueNumber,meta.specialName)} maxLength={100}/></p></div>
   </div>
   <div className={css.coverImages}>{images.map(item=><Scope key={item.id} item={item}><BulletinImageView key={item.content!.assetId} id={item.content!.assetId!} alt={item.content?.alt??''} editor/></Scope>)}</div>
   <div className={css.coverMark}><Image className={css.coverLogo} src="/brand/church-logo-wide-print.png" width={1400} height={468} alt="꿈꾸는좋은교회" unoptimized/></div>
